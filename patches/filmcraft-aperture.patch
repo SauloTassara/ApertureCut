@@ -792,10 +792,25 @@ index 58c439a47594f351fd82a570c5df6c14a8f55ac0..a7dc516916157c2bcd772a7e10348f9a
      /// reporter spent two ports and a debug-level console capture on a bare "connection refused".
      #[tokio::test]
 diff --git a/crates/automation/src/long_job.rs b/crates/automation/src/long_job.rs
-index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..b48715c3e3586e4e6c9c9908354b5539df11b53c 100644
+index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..08f84d5c2e085dd7966ebb4d0c13dbf64678bbe6 100644
 --- a/crates/automation/src/long_job.rs
 +++ b/crates/automation/src/long_job.rs
-@@ -52,7 +52,6 @@ impl FilmcraftMcp {
+@@ -1,12 +1,10 @@
+ //! Long exports over MCP (docs/agents.md § Long exports): `file.exportMedia` with `wait: true`
+ //! runs as a background engine job; the server reports its progress as MCP
+ //! `notifications/progress` (when the request carried a `progressToken`) and stops it on
+-//! `notifications/cancelled`, deleting the partial output. The session lock is only held for
++//! `notifications/cancelled`. Output is preserved unless ownership is established. The session lock is held for
+ //! short polls, so other requests are answered while the export runs.
+ 
+-use std::ffi::OsStr;
+-use std::path::Path;
+-use std::time::{Duration, SystemTime};
++use std::time::Duration;
+ 
+ use rmcp::RoleServer;
+ use rmcp::model::{CallToolResult, ContentBlock as Content, ProgressNotificationParam, ProgressToken};
+@@ -52,7 +50,6 @@ impl FilmcraftMcp {
      /// Run `id` (a [`LONG_COMMANDS`] entry, `wait: true`) as a job, reporting progress and
      /// honouring cancellation.
      pub(crate) async fn run_long(&self, id: &str, mut params: Value, context: &RequestContext<RoleServer>) -> CallToolResult {
@@ -803,20 +818,11 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..b48715c3e3586e4e6c9c9908354b5539
          if let Some(p) = params.as_object_mut() {
              p.insert("wait".into(), json!(false));
          }
-@@ -61,6 +60,7 @@ impl FilmcraftMcp {
-             Ok(on) => on,
-             Err(e) => return CallToolResult::error(vec![Content::text(e.to_string())]),
-         };
-+        let started = SystemTime::now();
-         let start = match self.run_on(&on, id, params).await {
-             Ok(v) => v,
-             Err(e) => return CallToolResult::error(vec![Content::text(e.to_string())]),
-@@ -68,18 +68,17 @@ impl FilmcraftMcp {
+@@ -68,20 +65,18 @@ impl FilmcraftMcp {
          let Some(job) = start.get("job").and_then(Value::as_u64) else {
              return CallToolResult::error(vec![Content::text(format!("{id} started no job: {start}"))]);
          };
 -        let out = partial_output(&start);
-+        let output = partial_output(&start);
          let mut rep = Reporter { peer: context.peer.clone(), token: context.meta.get_progress_token(), last: 0.0 };
          loop {
 -            let state = self.job_state(&on, job).await;
@@ -828,6 +834,8 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..b48715c3e3586e4e6c9c9908354b5539
 -            if finished {
 -                let offline = state.as_ref().and_then(|j| j.get("offlineMedia").cloned());
 -                let result = state.map(|j| j["result"].clone()).unwrap_or(Value::Null);
+-                if let Some(e) = result.get("error").and_then(Value::as_str) {
+-                    return CallToolResult::error(vec![Content::text(format!("export failed: {e}"))]);
 +            let Some(state) = self.job_state(&on, job).await else {
 +                return CallToolResult::error(vec![Content::text(format!("export job {job} unavailable; outcome unknown"))]);
 +            };
@@ -836,14 +844,18 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..b48715c3e3586e4e6c9c9908354b5539
 +            if state["finished"].as_bool() == Some(true) {
 +                let offline = state.get("offlineMedia").cloned();
 +                let result = state["result"].clone();
-                 if let Some(e) = result.get("error").and_then(Value::as_str) {
-                     return CallToolResult::error(vec![Content::text(format!("export failed: {e}"))]);
++                if let Err(e) = terminal_report(&state) {
++                    return CallToolResult::error(vec![Content::text(e)]);
                  }
-@@ -98,15 +97,21 @@ impl FilmcraftMcp {
+                 let mut out = start;
+                 if let Some(o) = out.as_object_mut() {
+@@ -97,16 +92,21 @@ impl FilmcraftMcp {
+                 _ = tokio::time::sleep(POLL) => {}
              }
          }
-         // Cancelled: stop the encode at the next batch, wait for the worker, delete the partial file.
+-        // Cancelled: stop the encode at the next batch, wait for the worker, delete the partial file.
 -        let _ = self.run_on(&on, "jobs.cancel", json!({"job": job})).await;
++        // Stop and wait. Never infer ownership from a filename or modification time.
 +        if self.run_on(&on, "jobs.cancel", json!({"job": job})).await.is_err() {
 +            return CallToolResult::error(vec![Content::text("cancel unconfirmed; output preserved")]);
 +        }
@@ -853,8 +865,7 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..b48715c3e3586e4e6c9c9908354b5539
 +            if let Some(state) = self.job_state(&on, job).await
 +                && state["finished"].as_bool() == Some(true) {
 +                if state["result"]["error"].as_str() == Some("cancelled") {
-+                    remove_partial(&output, started);
-+                    return CallToolResult::error(vec![Content::text("cancelled")]);
++                    return CallToolResult::error(vec![Content::text("cancelled; partial outputs preserved")]);
 +                }
 +                return CallToolResult::error(vec![Content::text("cancel requested; terminal output preserved")]);
              }
@@ -866,38 +877,265 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..b48715c3e3586e4e6c9c9908354b5539
      }
  
      /// The job's `jobs.list` entry.
-@@ -215,7 +220,6 @@ mod tests {
-         let dir = std::env::temp_dir().join(format!("fc-remove-partial-{}", std::process::id()));
-         let _ = std::fs::remove_dir_all(&dir);
-         std::fs::create_dir_all(&dir).unwrap();
+@@ -116,242 +116,33 @@ impl FilmcraftMcp {
+     }
+ }
+ 
+-/// What a started export writes, as the clean-up after a cancel finds it.
+-#[derive(Debug, PartialEq)]
+-pub struct Output {
+-    /// The file written, or for an image sequence the name its stills are numbered from.
+-    pub path: String,
+-    /// An image sequence's stills, `<stem><index>.<ext>`: the digits the index is padded to and the
+-    /// last index written (from 0). `None` for a single file, or a sequence that writes no stills.
+-    pub stills: Option<(usize, u64)>,
+-}
+-
+-/// What a started `file.exportMedia` writes, from its result: for an image sequence the name in
+-/// `basePath`, numbered like its last still (`lastPath`), else the file in `path`.
+-fn partial_output(start: &Value) -> Output {
+-    let text = |key: &str| start.get(key).and_then(Value::as_str);
+-    match (text("basePath"), text("lastPath")) {
+-        (Some(base), Some(last)) => Output { path: base.to_string(), stills: still_numbering(base, last) },
+-        _ => Output { path: text("path").unwrap_or_default().to_string(), stills: None },
+-    }
+-}
+-
+-/// The width and index of the last still of a sequence numbered from `base`: the digits between
+-/// the base name's stem and its extension.
+-fn still_numbering(base: &str, last: &str) -> Option<(usize, u64)> {
+-    let (b, l) = (Path::new(base), Path::new(last));
+-    if b.parent() != l.parent() || b.extension() != l.extension() {
+-        return None;
+-    }
+-    let digits = l.file_stem()?.to_str()?.strip_prefix(b.file_stem()?.to_str()?)?;
+-    if digits.is_empty() || !digits.bytes().all(|c| c.is_ascii_digit()) {
+-        return None;
+-    }
+-    Some((digits.len(), digits.parse().ok()?))
+-}
+-
+-/// Delete what an interrupted export wrote, and nothing else: the output file itself (a movie or
+-/// an audio file; an image sequence numbers every still, so a file under its base name is not
+-/// its own), the stills of an image sequence (only the names it numbers them with: the same
+-/// digits, from 0 to the last index) and the caption sidecar (`<stem>.srt` / `<stem>.vtt`), each
+-/// only if it was written since `since`. Other files that merely share the name's stem
+-/// (`<stem>.aep`, `<stem>2.psd`, `<stem>1.mp4` beside a movie, the stills of an export to
+-/// `<stem>1.png`, ...) are never touched, even when they were saved during the export.
+-pub fn remove_partial(out: &Output, since: SystemTime) {
+-    let Some(dir) = Path::new(&out.path).parent() else { return };
+-    let dir = if dir.as_os_str().is_empty() { Path::new(".") } else { dir };
+-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+-    // file times are coarser than the clock
+-    let since = since.checked_sub(Duration::from_secs(1)).unwrap_or(since);
+-    for e in entries.flatten() {
+-        let name = e.file_name();
+-        let Some(name) = name.to_str() else { continue };
+-        if is_export_output(name, out) && e.metadata().is_ok_and(|m| m.is_file() && m.modified().is_ok_and(|t| t >= since)) {
+-            let _ = std::fs::remove_file(e.path());
+-        }
+-    }
+-}
+-
+-/// Whether `name`, a file in the output's folder, is one the export of `out` writes.
+-fn is_export_output(name: &str, out: &Output) -> bool {
+-    let p = Path::new(&out.path);
+-    let (Some(file), Some(stem)) = (p.file_name().and_then(OsStr::to_str), p.file_stem().and_then(OsStr::to_str)) else {
+-        return false;
+-    };
+-    let ext = p.extension().and_then(OsStr::to_str).unwrap_or_default();
+-    if name == file {
+-        return out.stills.is_none() && !is_sequence_extension(ext);
++/// A terminal success must carry the engine's actual export report.
++fn terminal_report(state: &Value) -> Result<(), String> {
++    let result = &state["result"];
++    if let Some(e) = result.get("error").and_then(Value::as_str) {
++        return Err(format!("export failed: {e}"));
+     }
+-    let Some(rest) = name.strip_prefix(stem) else { return false };
+-    if let Some(sidecar) = rest.strip_prefix('.') {
+-        return sidecar.eq_ignore_ascii_case("srt") || sidecar.eq_ignore_ascii_case("vtt");
++    if state["finished"] != true || state["succeeded"] != true || !result["path"].as_str().is_some_and(|p| !p.is_empty()) {
++        return Err("export has no terminal report; outcome unknown".into());
+     }
+-    // a still: an index it wrote, with exactly its digits, then the output's own extension (an
+-    // export to `a1.jpeg` writes `a1000.jpeg`, which is not a still of a short export to `a.jpeg`)
+-    let Some((width, last)) = out.stills else { return false };
+-    let Some((digits, x)) = rest.split_once('.') else { return false };
+-    x == ext && digits.len() == width && digits.bytes().all(|c| c.is_ascii_digit()) && digits.parse::<u64>().is_ok_and(|i| i <= last)
+-}
+-
+-/// Whether an export to a file with extension `ext` writes an image sequence (one still per frame).
+-/// `.jpeg` is one too: a JPEG sequence keeps that extension, though `jpeg` as a format name is
+-/// Motion-JPEG (a `.mov`).
+-fn is_sequence_extension(ext: &str) -> bool {
+-    use filmcraft_engine::export::Format;
+-    ext.eq_ignore_ascii_case("jpeg") || Format::from_name(ext).is_some_and(Format::is_image_sequence)
++    Ok(())
+ }
+ 
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+ 
+-    /// The output of an export to `name` in `dir`.
+-    fn output(dir: &Path, name: &str, stills: Option<(usize, u64)>) -> Output {
+-        Output { path: dir.join(name).to_string_lossy().to_string(), stills }
+-    }
+-
+     #[test]
+-    fn only_the_exports_own_files_are_removed() {
+-        let dir = std::env::temp_dir().join(format!("fc-remove-partial-{}", std::process::id()));
+-        let _ = std::fs::remove_dir_all(&dir);
+-        std::fs::create_dir_all(&dir).unwrap();
 -        let started = SystemTime::now();
-         let ours = ["trailer000.png", "trailer123.png", "trailer.srt", "trailer.vtt"];
-         // same stem, written during the export, but not the export's (a PNG sequence never writes
-         // its unnumbered base name, nor a still past its last)
-@@ -239,7 +243,6 @@ mod tests {
-         let dir = std::env::temp_dir().join(format!("fc-remove-partial-movie-{}", std::process::id()));
-         let _ = std::fs::remove_dir_all(&dir);
-         std::fs::create_dir_all(&dir).unwrap();
+-        let ours = ["trailer000.png", "trailer123.png", "trailer.srt", "trailer.vtt"];
+-        // same stem, written during the export, but not the export's (a PNG sequence never writes
+-        // its unnumbered base name, nor a still past its last)
+-        let theirs =
+-            ["trailer.png", "trailer124.png", "trailer.aep", "trailer2.psd", "trailer.docx", "trailer000.jpg", "trailers.png", "trailer.png.bak", "other.png"];
+-        for f in ours.iter().chain(theirs.iter()) {
+-            std::fs::write(dir.join(f), b"x").unwrap();
+-        }
+-        remove_partial(&output(&dir, "trailer.png", Some((3, 123))), started);
+-        for f in ours {
+-            assert!(!dir.join(f).exists(), "{f} should be removed");
+-        }
+-        for f in theirs {
+-            assert!(dir.join(f).exists(), "{f} must not be removed");
+-        }
+-        let _ = std::fs::remove_dir_all(&dir);
+-    }
+-
+-    #[test]
+-    fn numbered_files_beside_a_movie_are_kept() {
+-        let dir = std::env::temp_dir().join(format!("fc-remove-partial-movie-{}", std::process::id()));
+-        let _ = std::fs::remove_dir_all(&dir);
+-        std::fs::create_dir_all(&dir).unwrap();
 -        let started = SystemTime::now();
-         // a movie export writes one file: `clip1.mp4` and `clip002.mp4` are other exports
-         let ours = ["clip.mp4", "clip.srt"];
-         let theirs = ["clip1.mp4", "clip002.mp4", "clip2.mov"];
-@@ -261,7 +264,6 @@ mod tests {
-         let dir = std::env::temp_dir().join(format!("fc-remove-partial-digits-{}", std::process::id()));
-         let _ = std::fs::remove_dir_all(&dir);
-         std::fs::create_dir_all(&dir).unwrap();
+-        // a movie export writes one file: `clip1.mp4` and `clip002.mp4` are other exports
+-        let ours = ["clip.mp4", "clip.srt"];
+-        let theirs = ["clip1.mp4", "clip002.mp4", "clip2.mov"];
+-        for f in ours.iter().chain(theirs.iter()) {
+-            std::fs::write(dir.join(f), b"x").unwrap();
+-        }
+-        remove_partial(&output(&dir, "clip.mp4", None), started);
+-        for f in ours {
+-            assert!(!dir.join(f).exists(), "{f} should be removed");
+-        }
+-        for f in theirs {
+-            assert!(dir.join(f).exists(), "{f} must not be removed");
+-        }
+-        let _ = std::fs::remove_dir_all(&dir);
+-    }
+-
+-    #[test]
+-    fn stills_have_the_digits_and_the_range_the_export_wrote() {
+-        let dir = std::env::temp_dir().join(format!("fc-remove-partial-digits-{}", std::process::id()));
+-        let _ = std::fs::remove_dir_all(&dir);
+-        std::fs::create_dir_all(&dir).unwrap();
 -        let started = SystemTime::now();
-         // stills numbered with four digits up to 1234: three or five digits, or 1235, are another export's
-         let ours = ["shot0000.tiff", "shot1234.tiff"];
-         let theirs = ["shot2.tiff", "shot12.tiff", "shot000.tiff", "shot01234.tiff", "shot1235.tiff"];
-@@ -318,7 +320,6 @@ mod tests {
-         let dir = std::env::temp_dir().join(format!("fc-remove-partial-sequence-{}", std::process::id()));
-         let _ = std::fs::remove_dir_all(&dir);
-         std::fs::create_dir_all(&dir).unwrap();
+-        // stills numbered with four digits up to 1234: three or five digits, or 1235, are another export's
+-        let ours = ["shot0000.tiff", "shot1234.tiff"];
+-        let theirs = ["shot2.tiff", "shot12.tiff", "shot000.tiff", "shot01234.tiff", "shot1235.tiff"];
+-        for f in ours.iter().chain(theirs.iter()) {
+-            std::fs::write(dir.join(f), b"x").unwrap();
+-        }
+-        remove_partial(&output(&dir, "shot.tiff", Some((4, 1234))), started);
+-        for f in ours {
+-            assert!(!dir.join(f).exists(), "{f} should be removed");
+-        }
+-        for f in theirs {
+-            assert!(dir.join(f).exists(), "{f} must not be removed");
+-        }
+-        let _ = std::fs::remove_dir_all(&dir);
+-    }
+-
+-    /// Which files an export writes: a movie its own name, an image sequence only the stills it
+-    /// numbered (never its unnumbered base name, nor a still of another export in the same folder),
+-    /// whatever the still extension. The output comes from the export's result, as on a cancel.
+-    #[test]
+-    fn export_outputs_by_name() {
+-        // (file in the folder, the export's name, its last still, written by that export, why)
+-        let rows = [
+-            ("a.png", "a.png", Some("a120.png"), false, "a PNG sequence's base name"),
+-            ("a.png", "a.png", None, false, "the base name of a PNG sequence that wrote no stills"),
+-            ("a.jpeg", "a.jpeg", Some("a120.jpeg"), false, "a JPEG sequence's base name"),
+-            ("a000.png", "a.png", Some("a120.png"), true, "a PNG still"),
+-            ("a000.jpg", "a.jpg", Some("a120.jpg"), true, "a JPEG still (.jpg)"),
+-            ("a000.jpeg", "a.jpeg", Some("a120.jpeg"), true, "a JPEG still (.jpeg)"),
+-            ("a120.tif", "a.tif", Some("a120.tif"), true, "the last TIFF still"),
+-            ("a0001.exr", "a.exr", Some("a1500.exr"), true, "an EXR still of a longer sequence"),
+-            ("a121.png", "a.png", Some("a120.png"), false, "a still past the last"),
+-            ("a0001.png", "a.png", Some("a120.png"), false, "more digits than the sequence's"),
+-            ("a1000.jpeg", "a.jpeg", Some("a120.jpeg"), false, "the first still of an export to a1.jpeg"),
+-            ("a.srt", "a.png", Some("a120.png"), true, "a sequence's caption sidecar"),
+-            ("a.mp4", "a.mp4", None, true, "a movie"),
+-            ("a001.mp4", "a.mp4", None, false, "a numbered file beside a movie"),
+-            ("a000.jpg", "a.png", Some("a120.png"), false, "a still of another format"),
+-            ("notes.txt", "a.png", Some("a120.png"), false, "an unrelated file"),
+-        ];
+-        for (name, base, last, written, why) in rows {
+-            let start = match last {
+-                Some(last) => json!({"path": "a000", "lastPath": last, "basePath": base}),
+-                None => json!({"path": base}),
+-            };
+-            assert_eq!(is_export_output(name, &partial_output(&start)), written, "{why}: {name} for an export to {base}");
+-        }
+-    }
+-
+-    /// A cancelled image sequence: the stills and the caption sidecar go by the name the stills are
+-    /// numbered from, not by the first still `file.exportMedia` reports as `path` (#4009).
+-    #[test]
+-    fn a_cancelled_image_sequence_removes_its_stills_and_sidecar() {
+-        let dir = std::env::temp_dir().join(format!("fc-remove-partial-sequence-{}", std::process::id()));
+-        let _ = std::fs::remove_dir_all(&dir);
+-        std::fs::create_dir_all(&dir).unwrap();
 -        let started = SystemTime::now();
-         let mut s = filmcraft_engine::Session::default();
-         s.execute("file.openDemoProject", json!({})).unwrap();
-         let path = dir.join("a.png").to_string_lossy().to_string();
+-        let mut s = filmcraft_engine::Session::default();
+-        s.execute("file.openDemoProject", json!({})).unwrap();
+-        let path = dir.join("a.png").to_string_lossy().to_string();
+-        let p = json!({"path": path, "format": "png", "range": "custom", "startSeconds": 0, "endSeconds": 0.1, "scale": 0.125, "wait": true});
+-        let start = s.execute("file.exportMedia", p).unwrap();
+-        assert!(start["path"].as_str().is_some_and(|f| f.ends_with("a000.png")), "{start}");
+-        let mut ours: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+-        assert!(ours.len() >= 3, "{ours:?}");
+-        ours.push("a.srt".into());
+-        // a still past the last one, and the first of an export to `a1.png`
+-        let next = format!("a{:03}.png", ours.len() - 1);
+-        let theirs = ["b000.png", "a2.png", "a.mp4", "a.png.bak", "a1000.png", next.as_str()];
+-        for f in ours.iter().map(String::as_str).filter(|f| f.ends_with(".srt")).chain(theirs) {
+-            std::fs::write(dir.join(f), b"x").unwrap();
+-        }
+-        remove_partial(&partial_output(&start), started);
+-        for f in &ours {
+-            assert!(!dir.join(f).exists(), "{f} should be removed");
+-        }
+-        for f in theirs {
+-            assert!(dir.join(f).exists(), "{f} must not be removed");
+-        }
+-        let _ = std::fs::remove_dir_all(&dir);
++    fn missing_report_never_means_success() {
++        assert!(terminal_report(&Value::Null).is_err());
++        assert!(terminal_report(&json!({})).is_err());
++        assert!(terminal_report(&json!({"finished":true,"succeeded":true,"result":{"path":""}})).is_err());
+     }
+ 
+     #[test]
+-    fn files_older_than_the_export_are_kept() {
+-        let dir = std::env::temp_dir().join(format!("fc-remove-partial-old-{}", std::process::id()));
+-        let _ = std::fs::remove_dir_all(&dir);
+-        std::fs::create_dir_all(&dir).unwrap();
+-        std::fs::write(dir.join("clip.mp4"), b"x").unwrap();
+-        remove_partial(&output(&dir, "clip.mp4", None), SystemTime::now() + Duration::from_secs(60));
+-        assert!(dir.join("clip.mp4").exists());
+-        let _ = std::fs::remove_dir_all(&dir);
++    fn confirmed_failure_and_real_report_are_distinguished() {
++        assert!(terminal_report(&json!({"finished":true,"succeeded":false,"result":{"error":"cancelled"}})).is_err());
++        assert!(terminal_report(&json!({"finished":true,"succeeded":false,"result":{"path":"output.mov"}})).is_err());
++        assert!(terminal_report(&json!({"finished":true,"succeeded":true,"result":{"path":"output.mov","frames":12,"bytes":1024}})).is_ok());
+     }
+ }
 diff --git a/crates/automation/src/server.rs b/crates/automation/src/server.rs
 index 81d6fafee065bcd5380fa2efd81ee7abaed925c7..fbaf96278cc7183e7de7c9e9ba7b0f0486b49d41 100644
 --- a/crates/automation/src/server.rs
@@ -1010,6 +1248,296 @@ index 7f34a4024b29baac10c1f3512426e0204899edc3..fd771cc81e64fe362ad806a30b3375e0
                              let img = image::RgbaImage::from_pixel(1, 1, image::Rgba([shade, 0, 0, 255]));
                              img.save(req["params"]["path"].as_str().unwrap()).unwrap();
                              Value::Null
+diff --git a/crates/engine/src/export_tests.rs b/crates/engine/src/export_tests.rs
+index ffa5c82d57d9f77f0085884828faa4407132112b..2bf1a0dbc4bb1bde385bbc3c69e6e36d56205e76 100644
+--- a/crates/engine/src/export_tests.rs
++++ b/crates/engine/src/export_tests.rs
+@@ -1412,3 +1412,43 @@ fn cqp_multipass_spatial_aq_and_lookahead_flat_params_reach_export_settings() {
+     assert_eq!(implied_cqp.bitrate_mode, filmcraft_export::BitrateMode::Cqp);
+     assert_eq!(implied_cqp.qp, Some(28));
+ }
++
++/// ApertureCut regression: guarded output protection uses the real writer after resolution.
++#[test]
++fn aperture_guarded_exports_preserve_existing_actual_outputs() {
++    let mut s = demo();
++    let dir = Scratch::new("aperture-guarded");
++    let dotted = dir.0.join("v1.2");
++    std::fs::create_dir(&dotted).unwrap();
++    let file = |name:&str| dotted.join(name).to_string_lossy().into_owned();
++    let cmd = |path:String,format:&str| json!({"path":path,"format":format,"range":"custom","startSeconds":0.0,"endSeconds":0.1,"scale":0.125,"wait":true,"apertureNoOverwrite":true});
++
++    std::fs::write(file("audio.mov.wav"),b"valuable").unwrap();
++    assert!(s.execute("file.exportMedia",cmd(file("audio.mov"),"wav")).is_err());
++    assert_eq!(std::fs::read(file("audio.mov.wav")).unwrap(),b"valuable");
++
++    let fresh=s.execute("file.exportMedia",cmd(file("fresh.wav"),"wav")).unwrap();
++    assert_eq!(fresh["result"]["path"],file("fresh.wav"));
++    assert!(std::fs::metadata(file("fresh.wav")).unwrap().len()>44);
++
++    std::fs::write(file("shot000.png"),b"valuable").unwrap();
++    assert!(s.execute("file.exportMedia",cmd(file("shot.png"),"png")).is_err());
++    assert_eq!(std::fs::read(file("shot000.png")).unwrap(),b"valuable");
++    let stills=s.execute("file.exportMedia",cmd(file("new.png"),"png")).unwrap();
++    assert_eq!(stills["result"]["path"],stills["path"]);
++    assert!(Path::new(stills["path"].as_str().unwrap()).is_file());
++
++    s.execute("captions.add",json!({"seconds":0.0,"durationSeconds":1.0,"text":"Guarded caption"})).unwrap();
++    std::fs::write(file("caption.srt"),b"valuable").unwrap();
++    let mut caption=cmd(file("caption.wav"),"wav");
++    caption["captionSidecar"]=json!("srt");
++    assert!(s.execute("file.exportMedia",caption).is_err());
++    assert_eq!(std::fs::read(file("caption.srt")).unwrap(),b"valuable");
++    let mut caption=cmd(file("fresh-caption.wav"),"wav");
++    caption["captionSidecar"]=json!("srt");
++    let result=s.execute("file.exportMedia",caption).unwrap();
++    assert_eq!(result["captionSidecar"]["path"],file("fresh-caption.srt"));
++    assert!(Path::new(&file("fresh-caption.srt")).is_file());
++
++    assert!(s.execute("file.exportMedia",cmd(dotted.to_string_lossy().into_owned(),"wav")).is_err());
++}
+diff --git a/crates/engine/src/export_tools.rs b/crates/engine/src/export_tools.rs
+index 173a507a8377fdad6647abc4879129f7b6fb12ff..f7db7f8b11fbb8c165ab301d0683e403c7e05105 100644
+--- a/crates/engine/src/export_tools.rs
++++ b/crates/engine/src/export_tools.rs
+@@ -534,9 +534,18 @@ fn write_sidecar(s: &Session, project: &Project, seq: ItemId, settings: &ExportS
+     );
+     let warnings = filmcraft_captions::charset_warnings(&doc, format, opts);
+     let bytes = filmcraft_captions::write(&doc, format, opts);
+-    let ext = if format == filmcraft_captions::Format::WebVtt { "vtt" } else { kind };
+-    let path = format!("{}.{ext}", settings.path.rsplit_once('.').map_or(settings.path.as_str(), |x| x.0));
+-    s.services.write_file(&path, &bytes).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
++    let ext = format.extension();
++    // Derive the extension from the file name, never a dot in a parent directory.
++    if ext.is_empty() || !ext.bytes().all(|b| b.is_ascii_alphanumeric()) {
++        return Err(bad("export", "invalid sidecar extension"));
++    }
++    let path = Path::new(&settings.path).with_extension(ext).to_string_lossy().into_owned();
++    if settings.no_overwrite {
++        filmcraft_export::write_new_file(&path, &bytes)
++            .map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
++    } else {
++        s.services.write_file(&path, &bytes).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
++    }
+     Ok(Some(json!({"path": path, "format": format.name(), "captions": doc.cues.len(), "warnings": warnings})))
+ }
+ 
+@@ -669,6 +678,18 @@ pub fn export_media(s: &mut Session, p: &Value) -> Result<Value> {
+     let (range, warnings) = range_with_warnings(s, &project, seq, p.get("range"), p, cmd)?;
+     settings.range = range;
+     settings.path = output_path(s, p, seq, &settings, None);
++    settings.no_overwrite = bool_p(p, "apertureNoOverwrite").unwrap_or(false);
++    if settings.no_overwrite {
++        let requested = expand_home(str_p(p, "path").ok_or_else(|| bad(cmd, "need path"))?);
++        // Scoped exports may derive names but must remain in the approved parent.
++        // Guarded writes require the native filesystem and no pre-existing reservation.
++        if s.services.export_in_memory() || settings.output_file.is_some()
++            || is_folder(&requested)
++            || Path::new(&requested).parent() != Path::new(&settings.path).parent()
++        {
++            return Err(bad(cmd, "guarded export requires a native file in the requested directory"));
++        }
++    }
+     let wait = bool_p(p, "wait").unwrap_or(false);
+     let path = settings.path.clone();
+     let files = sequence_files(&project, seq, &settings);
+@@ -687,11 +708,16 @@ pub fn export_media(s: &mut Session, p: &Value) -> Result<Value> {
+         out["poll"] = json!("jobs.list");
+         out["cancel"] = json!("jobs.cancel");
+     }
+-    if wait && let Some(j) = s.jobs.iter().find(|j| j.id == id) {
++    if wait {
++        let j = s.jobs.iter().find(|j| j.id == id)
++            .ok_or_else(|| EngineError::Other("export job missing; outcome unknown".into()))?;
+         let v = j.to_json();
+         if let Some(e) = v["result"]["error"].as_str() {
+             return Err(EngineError::Other(format!("export failed: {e}")));
+         }
++        if v["finished"].as_bool() != Some(true) || v["succeeded"].as_bool() != Some(true) || !v["result"]["path"].as_str().is_some_and(|p| !p.is_empty()) {
++            return Err(EngineError::Other("export has no terminal report; outcome unknown".into()));
++        }
+         out["result"] = v["result"].clone();
+         out["offlineMedia"] = offline_media_json(s, id);
+     }
+diff --git a/crates/engine/src/lib.rs b/crates/engine/src/lib.rs
+index e2b6107d2e0cf724756aa47ea23c495933fcf488..dfbcfd88041d14bac3325d7a3369393ed122ffb7 100644
+--- a/crates/engine/src/lib.rs
++++ b/crates/engine/src/lib.rs
+@@ -746,6 +746,7 @@ impl Job {
+             "total": self.progress.total.load(Ordering::Relaxed),
+             "status": self.progress.status.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+             "finished": res.is_some(),
++            "succeeded": res.as_ref().map(|r| r.is_ok()),
+             "result": match res { Some(Ok(r)) => serde_json::to_value(r).unwrap_or_default(), Some(Err(e)) => serde_json::json!({"error": e}), None => Value::Null },
+         })
+     }
+diff --git a/crates/export/src/format.rs b/crates/export/src/format.rs
+index 2e43d0934944201c3b3dd0efc294a88894e4b382..a956600797b2d9abb5941aab117c2bb1ad443d4e 100644
+--- a/crates/export/src/format.rs
++++ b/crates/export/src/format.rs
+@@ -392,6 +392,9 @@ pub struct ExportSettings {
+     /// MP4 video outputs require read and write access for fast-start finalization.
+     #[serde(skip)]
+     pub output_file: Option<Arc<std::fs::File>>,
++    /// Internal request policy: every actual output must be exclusively created.
++    #[serde(skip)]
++    pub no_overwrite: bool,
+ }
+ 
+ /// Colour description of the encoded stream (ITU-T H.273 code points).
+@@ -494,6 +497,7 @@ impl Default for ExportSettings {
+             signal: ColorSignal::default(),
+             sink: None,
+             output_file: None,
++            no_overwrite: false,
+         }
+     }
+ }
+@@ -584,8 +588,16 @@ impl ExportSettings {
+         Ok(())
+     }
+ 
++    /// Guarded exports must never bypass the exclusive native output writer.
++    pub(crate) fn validate_output_policy(&self) -> Result<()> {
++        if self.no_overwrite && (self.sink.is_some() || self.output_file.is_some()) {
++            return Err(ExportError::Unsupported("guarded export cannot use an external output sink or pre-opened file".into()));
++        }
++        Ok(())
++    }
+     /// Reject settings the encoders cannot honour.
+     pub fn validate(&self) -> Result<()> {
++        self.validate_output_policy()?;
+         if let Some(range) = self.range {
+             validate_range(range)?;
+         }
+diff --git a/crates/export/src/lib.rs b/crates/export/src/lib.rs
+index db12ac73a87f8d30893452edb2bacc5f4e0e1394..477616bd2450687f7713484121d264d3bedaf8e4 100644
+--- a/crates/export/src/lib.rs
++++ b/crates/export/src/lib.rs
+@@ -65,6 +65,7 @@ pub use encoders::{apv_profile, dnx_profile, prores_profile};
+ pub use format::{ColorSignal, DEFAULT_CRF, ExportSettings, Format, H264Pass};
+ use output::Out;
+ pub use output::{OutputSink, path_is_file};
++pub use output::write_new_file;
+ #[cfg(test)]
+ pub(crate) use registry::reset_frame_renderers_for_tests;
+ pub use registry::{
+diff --git a/crates/export/src/output.rs b/crates/export/src/output.rs
+index 56510237e90d041205ca9c9fa1ab57f077993770..dc245c7b27ffbe077eb5d55f1d851a55bc40eba7 100644
+--- a/crates/export/src/output.rs
++++ b/crates/export/src/output.rs
+@@ -25,6 +25,7 @@ pub(crate) enum Out {
+ 
+ impl Out {
+     pub(crate) fn create(settings: &ExportSettings) -> Result<Out> {
++    settings.validate_output_policy()?;
+         if let Some(file) = &settings.output_file {
+             let file = file.try_clone().map_err(|e| ExportError::Io(e.to_string()))?;
+             return Ok(Out::File(std::io::BufWriter::new(file)));
+@@ -34,6 +35,7 @@ impl Out {
+ 
+     /// An output file at `path` (OP-Atom exports write several).
+     pub(crate) fn create_path(settings: &ExportSettings, path: &str) -> Result<Out> {
++    settings.validate_output_policy()?;
+         if settings.sink.is_some() {
+             return Ok(Out::Mem(std::io::Cursor::new(Vec::new())));
+         }
+@@ -43,13 +45,14 @@ impl Out {
+             let file = file.try_clone().map_err(|e| ExportError::Io(e.to_string()))?;
+             return Ok(Out::File(std::io::BufWriter::new(file)));
+         }
+-        let f = std::fs::OpenOptions::new()
+-            .read(settings.format.is_mp4_with(settings.effective_multiplexer()))
+-            .write(true)
+-            .create(true)
+-            .truncate(true)
+-            .open(path)
+-            .map_err(|e| ExportError::Io(format!("{path}: {e}")))?;
++        let mut options = std::fs::OpenOptions::new();
++        options.read(settings.format.is_mp4_with(settings.effective_multiplexer())).write(true);
++        if settings.no_overwrite {
++            options.create_new(true);
++        } else {
++            options.create(true).truncate(true);
++        }
++        let f = options.open(path).map_err(|e| ExportError::Io(format!("{path}: {e}")))?;
+         Ok(Out::File(std::io::BufWriter::new(f)))
+     }
+ 
+@@ -91,6 +94,7 @@ pub fn path_is_file(path: &str, file: &std::fs::File) -> bool {
+ 
+ /// Write one finished output file (to the sink when there is one); returns its size.
+ pub(crate) fn write_output(settings: &ExportSettings, path: &str, data: Vec<u8>) -> Result<u64> {
++    settings.validate_output_policy()?;
+     let n = data.len() as u64;
+     match (&settings.sink, &settings.output_file) {
+         (Some(sink), _) => (sink.0)(path, data),
+@@ -108,12 +112,21 @@ pub(crate) fn write_output(settings: &ExportSettings, path: &str, data: Vec<u8>)
+                 Err(std::io::Error::other(format!("{path} was replaced while the export was written; the export was not saved there")))
+             }
+         })(),
++        (None, _) if settings.no_overwrite => write_new_file(path, &data),
+         (None, _) => std::fs::write(path, &data),
+     }
+     .map_err(|e| ExportError::Io(e.to_string()))?;
+     Ok(n)
+ }
+ 
++/// Exclusive creation is enforced at the writer, not just at an earlier path check.
++/// The file is preserved if writing fails: its ownership cannot be assumed later by name.
++pub fn write_new_file(path: &str, data: &[u8]) -> std::io::Result<()> {
++    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(path)?;
++    f.write_all(data)?;
++    f.flush()
++}
++
+ impl Write for Out {
+     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+         match self {
+@@ -190,3 +203,43 @@ mod tests {
+         let _ = std::fs::remove_dir_all(&dir);
+     }
+ }
++
++#[cfg(test)]
++mod exclusive_output_tests {
++    use super::*;
++
++    #[test]
++    fn existing_primary_and_secondary_files_are_not_truncated() {
++        let dir = std::env::temp_dir().join(format!("fc-exclusive-output-{}", std::process::id()));
++        std::fs::create_dir(&dir).unwrap();
++        let path = dir.join("keep.mov").to_string_lossy().into_owned();
++        let extra = dir.join("keep_A1.mxf").to_string_lossy().into_owned();
++        let still = dir.join("keep001.png").to_string_lossy().into_owned();
++        for p in [&path, &extra, &still] {
++            std::fs::write(p,b"precious").unwrap();
++        }
++        let settings = ExportSettings { path: path.clone(), no_overwrite: true, ..Default::default() };
++        assert!(Out::create(&settings).is_err());
++        assert!(Out::create_path(&settings,&extra).is_err());
++        assert!(write_output(&settings,&still,b"new".to_vec()).is_err());
++        for p in [&path, &extra, &still] {
++            assert_eq!(std::fs::read(p).unwrap(),b"precious");
++        }
++        let fresh = dir.join("new.png").to_string_lossy().into_owned();
++        assert_eq!(write_output(&settings,&fresh,b"fresh".to_vec()).unwrap(),5);
++        assert_eq!(std::fs::read(&fresh).unwrap(),b"fresh");
++        assert!(write_new_file(&fresh,b"clobber").is_err());
++        // A pre-opened destination and external sink cannot bypass the policy.
++        let f=std::fs::OpenOptions::new().read(true).write(true).open(&path).unwrap();
++        let reserved=ExportSettings {output_file:Some(Arc::new(f)), ..settings.clone()};
++        assert!(Out::create(&reserved).is_err());
++        assert!(Out::create_path(&reserved,&extra).is_err());
++        assert!(write_output(&reserved,&path,b"bad".to_vec()).is_err());
++        drop(reserved);
++        let sink=ExportSettings {sink:Some(OutputSink(Arc::new(|_,_| panic!("guarded sink called")))), ..settings.clone()};
++        assert!(Out::create(&sink).is_err());
++        assert!(write_output(&sink,&path,b"bad".to_vec()).is_err());
++        assert_eq!(std::fs::read(&path).unwrap(),b"precious");
++        std::fs::remove_dir_all(&dir).unwrap();
++    }
++}
 diff --git a/crates/ui-egui/src/control.rs b/crates/ui-egui/src/control.rs
 index 61984ca09718931f216799b42b0bdfb0beaf7b8f..4faa5dd9b7f5c89bebbc7df8ac6f292f46881a59 100644
 --- a/crates/ui-egui/src/control.rs

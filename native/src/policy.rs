@@ -40,7 +40,7 @@ fn real_without_links(path: &Path) -> Result<PathBuf, String> {
 
 fn media_extension(p:&Path)->bool{
     let ext=p.extension().and_then(|s|s.to_str()).unwrap_or("").to_ascii_lowercase();
-    matches!(ext.as_str(),"mp4"|"mov"|"mxf"|"mkv"|"avi"|"webm"|"m4v"|"wav"|"flac"|"mp3"|"aac"|"m4a"|"aif"|"aiff"|"png"|"jpg"|"jpeg"|"tif"|"tiff"|"bmp"|"webp"|"gif"|"srt"|"vtt")
+    matches!(ext.as_str(),"mp4"|"mov"|"mxf"|"mkv"|"avi"|"webm"|"m4v"|"wav"|"flac"|"mp3"|"aac"|"m4a"|"aif"|"aiff"|"png"|"jpg"|"jpeg"|"tif"|"tiff"|"bmp"|"webp"|"gif"|"tga"|"dpx"|"exr"|"srt"|"vtt"|"scc"|"mcc")
 }
 
 impl Policy {
@@ -101,6 +101,7 @@ impl Policy {
             if steps.is_empty()||steps.len()>50{return Err("batch must contain 1 to 50 operations".into());}
             for step in steps {
                 let id=step.get("id").and_then(Value::as_str).ok_or("missing command id")?.to_owned();
+                if id=="file.exportMedia"{return Err("run exports as a separate command_run so terminal results and cancellation are tracked".into());}
                 let mut params=step.get("params").cloned().unwrap_or(serde_json::json!({}));
                 self.validate_command(&id,&mut params)?;
                 step.as_object_mut().ok_or("step must be object")?.insert("params".into(),params);
@@ -130,12 +131,20 @@ impl Policy {
                 let actual=self.new_output(Path::new(p))?;
                 // Export queue and other path-bearing nested options need a separate audit.
                 let o=params.as_object_mut().ok_or("invalid params")?;
-                if o.keys().any(|k| !matches!(k.as_str(),"path"|"preset"|"format"|"range"|"start"|"end"|"wait")){
+                if o.keys().any(|k| !matches!(k.as_str(),"path"|"preset"|"format"|"range"|"start"|"end"|"startSeconds"|"endSeconds"|"sequence"|"captionSidecar"|"wait")){
                     return Err("export contains an option not yet scoped".into());
                 }
-                if o.get("wait").and_then(Value::as_bool)==Some(false){return Err("project-scoped exports must wait for a terminal result".into());}
+                if let Some(sidecar)=o.get("captionSidecar")
+                    && !sidecar.as_str().is_some_and(|s|matches!(s.to_ascii_lowercase().as_str(),"none"|""|"srt"|"vtt"|"scc"|"mcc")){
+                    return Err("captionSidecar must be a supported caption format, not a path or object".into());
+                }
+                if o.get("wait").is_some_and(|v|v.as_bool()!=Some(true)){
+                    return Err("project-scoped exports must wait for a terminal result".into());
+                }
                 o.insert("path".into(),Value::String(actual.to_str().ok_or("invalid Unicode path")?.to_owned()));
                 o.insert("wait".into(),Value::Bool(true));
+                // The engine enforces exclusive creation on every actual output.
+                o.insert("apertureNoOverwrite".into(),Value::Bool(true));
                 Ok(())
             },
             _ if PROJECT_COMMANDS.contains(&id)=>{
@@ -202,6 +211,21 @@ mod tests{
         assert!(p.existing_media(&root.join("escape-dir/outside.mp4")).is_err());
         assert!(p.new_output(&root.join("escape-dir/new.mov")).is_err());
         assert!(Policy::new(Access::Project,vec![root.join("escape-dir")]).is_err());
+    }
+    #[test]fn guarded_exports_reject_ambiguous_sidecars_and_batches(){
+        let dir=tempfile::tempdir().unwrap();
+        let root=dir.path().canonicalize().unwrap();
+        let p=Policy::new(Access::Project,vec![root.clone()]).unwrap();
+        let path=root.join("out.wav");
+        for bad in [json!({"path":"outside.srt"}),json!("../../outside"),json!(true)] {
+            let mut args=json!({"id":"file.exportMedia","params":{"path":path,"captionSidecar":bad}});
+            assert!(p.validate("command_run",&mut args).is_err());
+        }
+        let mut args=json!({"steps":[{"id":"file.exportMedia","params":{"path":path}}]});
+        assert!(p.validate("command_batch",&mut args).is_err());
+        let mut args=json!({"id":"file.exportMedia","params":{"path":path,"captionSidecar":"srt"}});
+        assert!(p.validate("command_run",&mut args).is_ok());
+        assert_eq!(args["params"]["apertureNoOverwrite"],true);
     }
     #[test]fn full_is_explicit_not_implicit(){
         let p=Policy::new(Access::Full,vec![]).unwrap();assert!(p.can_list("ui_control"));

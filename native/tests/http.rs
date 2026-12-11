@@ -28,6 +28,11 @@ impl ServerHandler for MockEditor{
                 if req.arguments.as_ref().and_then(|a|a.get("id")).and_then(Value::as_str)==Some("synthetic.partial"){
                     return Ok(CallToolResult::error(vec![Content::text("synthetic failure after mutation")]).into())
                 }
+                if req.arguments.as_ref().and_then(|a|a.get("id")).and_then(Value::as_str)==Some("file.exportMedia") {
+                    let params=&req.arguments.as_ref().unwrap()["params"];
+                    assert_eq!(params["apertureNoOverwrite"],true);
+                    std::fs::write(params["path"].as_str().unwrap(),b"synthetic export").unwrap();
+                }
                 json!({"applied":true,"edits":self.edits.load(Ordering::SeqCst)})
             },
             _=>json!({"mock":true})
@@ -116,4 +121,24 @@ async fn auth_and_host_origin_validation(){
         if let Some(origin)=origin{r=r.header("origin",origin);}
         assert_eq!(app.clone().oneshot(r.body(Body::empty()).unwrap()).await.unwrap().status(),status);
     }
+}
+
+#[tokio::test]
+async fn successful_export_receipt_replays_even_after_output_exists(){
+    let dir=tempfile::tempdir().unwrap();
+    let root=dir.path().canonicalize().unwrap();
+    let path=root.join("movie.mp4");
+    let editor=MockEditor::default();let count=editor.edits.clone();
+    let policy=Policy::new(Access::Project,vec![root]).unwrap();
+    let app=router(Gateway::new(editor,policy),GatewayConfig{port:19790,bearer:TOKEN.into()},CancellationToken::new()).unwrap();
+    init(&app).await;
+    let s=data(&tool(&app,2,"premiere_snapshot",json!({})).await);
+    let args=json!({"id":"file.exportMedia","params":{"path":path,"format":"h264"},"operation_id":"safe-export-1","expected_revision":s["revision"]});
+    let first=tool(&app,3,"command_run",args.clone()).await;
+    assert_ne!(first["isError"],true);
+    assert!(path.is_file());
+    let again=tool(&app,4,"command_run",args).await;
+    assert_eq!(data(&first),data(&again));
+    assert_eq!(count.load(Ordering::SeqCst),1);
+    assert_eq!(std::fs::read(&path).unwrap(),b"synthetic export");
 }
