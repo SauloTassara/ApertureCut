@@ -1,0 +1,119 @@
+use aperture_native::{Access,Policy,Gateway,GatewayConfig,gateway::router};
+use axum::{Router,body::Body,http::{Request,StatusCode}};
+use http_body_util::BodyExt;
+use rmcp::{ServerHandler,ErrorData,RoleServer,model::{CallToolRequestParams,CallToolResponse,CallToolResult,ContentBlock as Content,ListToolsResult,PaginatedRequestParams,ServerCapabilities,ServerConfig,Tool},service::RequestContext};
+use serde_json::{json,Value};
+use std::sync::{Arc,atomic::{AtomicU64,Ordering}};
+use tokio_util::sync::CancellationToken;
+use tower::ServiceExt;
+
+const TOKEN:&str="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const HOST:&str="127.0.0.1:19790";
+
+#[derive(Clone,Default)]
+struct MockEditor {edits:Arc<AtomicU64>}
+impl ServerHandler for MockEditor{
+    fn get_info(&self)->ServerConfig{ServerConfig::new(ServerCapabilities::builder().enable_tools().build())}
+    async fn list_tools(&self,_:Option<PaginatedRequestParams>,_:RequestContext<RoleServer>)->Result<ListToolsResult,ErrorData>{
+        let tools:Vec<Tool>=["doc_inspect","command_run","ui_control","render_frame"].iter().map(|name|serde_json::from_value(json!({
+            "name":name,"description":"Synthetic editor test tool","inputSchema":{"type":"object","properties":{"id":{"type":"string"},"params":{"type":"object"}}}
+        })).unwrap()).collect();
+        Ok(ListToolsResult::with_all_items(tools))
+    }
+    async fn call_tool(&self,req:CallToolRequestParams,_:RequestContext<RoleServer>)->Result<CallToolResponse,ErrorData>{
+        let reply=match req.name.as_ref(){
+            "doc_inspect"=>json!({"project":{"id":123},"sequence":{"id":1,"edits":self.edits.load(Ordering::SeqCst)}}),
+            "command_run"=>{
+                self.edits.fetch_add(1,Ordering::SeqCst);
+                if req.arguments.as_ref().and_then(|a|a.get("id")).and_then(Value::as_str)==Some("synthetic.partial"){
+                    return Ok(CallToolResult::error(vec![Content::text("synthetic failure after mutation")]).into())
+                }
+                json!({"applied":true,"edits":self.edits.load(Ordering::SeqCst)})
+            },
+            _=>json!({"mock":true})
+        };
+        Ok(CallToolResult::success(vec![Content::text(reply.to_string())]).into())
+    }
+}
+
+fn app(editor:MockEditor,access:Access)->Router{
+    router(Gateway::new(editor,Policy::new(access,vec![]).unwrap()),GatewayConfig{port:19790,bearer:TOKEN.into()},CancellationToken::new()).unwrap()
+}
+async fn call(app:&Router,id:i64,method:&str,params:Value)->Value{
+    let request=Request::builder().method("POST").uri("/mcp").header("host",HOST)
+        .header("authorization",format!("Bearer {TOKEN}"))
+        .header("content-type","application/json")
+        .header("accept","application/json, text/event-stream")
+        .body(Body::from(json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}).to_string())).unwrap();
+    let response=app.clone().oneshot(request).await.unwrap();
+    let status=response.status();
+    let bytes=response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(status,StatusCode::OK,"{}",String::from_utf8_lossy(&bytes));
+    serde_json::from_slice(&bytes).unwrap_or_else(|_|panic!("expected JSON: {}",String::from_utf8_lossy(&bytes)))
+}
+async fn init(app:&Router){
+    let reply=call(app,1,"initialize",json!({"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1"}})).await;
+    assert_eq!(reply["result"]["serverInfo"]["name"],"Premiere", "{reply}");
+}
+async fn tool(app:&Router,id:i64,name:&str,args:Value)->Value{
+    let response=call(app,id,"tools/call",json!({"name":name,"arguments":args})).await;
+    assert!(response.get("error").is_none(),"RPC error: {response}");
+    response["result"].clone()
+}
+fn data(reply:&Value)->Value{
+    serde_json::from_str(reply["content"][0]["text"].as_str().unwrap()).unwrap()
+}
+#[tokio::test]
+async fn protocol_discovery_filters_tools_and_names_server_premiere(){
+    let app=app(MockEditor::default(),Access::Inspect);
+    init(&app).await;
+    let r=call(&app,2,"tools/list",json!({})).await;
+    let names:Vec<_>=r["result"]["tools"].as_array().unwrap().iter().map(|t|t["name"].as_str().unwrap()).collect();
+    assert!(names.contains(&"premiere_plan_dialogue_cuts"));
+    assert!(names.contains(&"doc_inspect"));
+    assert!(!names.contains(&"command_run"));
+    assert!(!names.contains(&"ui_control"));
+}
+#[tokio::test]
+async fn two_clients_share_receipts_and_stale_guard(){
+    let editor=MockEditor::default();let count=editor.edits.clone();
+    let app=app(editor,Access::Full);
+    init(&app).await;
+    let s=data(&tool(&app,2,"premiere_snapshot",json!({})).await);
+    let edit=json!({"id":"timeline.place","params":{"item":1},"operation_id":"synthetic-edit-1","expected_revision":s["revision"]});
+    let a=tool(&app,3,"command_run",edit.clone()).await;
+    let b=tool(&app,4,"command_run",edit.clone()).await;
+    assert_eq!(data(&a),data(&b));assert_eq!(count.load(Ordering::SeqCst),1);
+    let mut stale=edit.clone();stale["operation_id"]=json!("synthetic-edit-2");
+    let r=tool(&app,5,"command_run",stale).await;
+    assert_eq!(r["isError"],true);assert_eq!(count.load(Ordering::SeqCst),1);
+    let receipt=data(&tool(&app,6,"premiere_receipt",json!({"operation_id":"synthetic-edit-1"})).await);
+    assert_eq!(receipt["outcome"],"complete");
+}
+#[tokio::test]
+async fn uncertain_application_result_is_not_replayed(){
+    let editor=MockEditor::default();let count=editor.edits.clone();
+    let app=app(editor,Access::Full);init(&app).await;
+    let s=data(&tool(&app,2,"premiere_snapshot",json!({})).await);
+    let args=json!({"id":"synthetic.partial","operation_id":"uncertain-edit-1","expected_revision":s["revision"]});
+    assert_eq!(tool(&app,3,"command_run",args.clone()).await["isError"],true);
+    assert_eq!(tool(&app,4,"command_run",args).await["isError"],true);
+    assert_eq!(count.load(Ordering::SeqCst),1);
+    let receipt=data(&tool(&app,5,"premiere_receipt",json!({"operation_id":"uncertain-edit-1"})).await);
+    assert_eq!(receipt["outcome"],"unknown");
+}
+#[tokio::test]
+async fn auth_and_host_origin_validation(){
+    let app=app(MockEditor::default(),Access::Inspect);
+    for (host,auth,origin,status) in [
+        (HOST,None,None,StatusCode::UNAUTHORIZED),
+        ("evil.example",Some(TOKEN),None,StatusCode::FORBIDDEN),
+        (HOST,Some(TOKEN),Some("https://evil.example"),StatusCode::FORBIDDEN),
+        (HOST,Some(TOKEN),None,StatusCode::OK)
+    ]{
+        let mut r=Request::builder().uri("/health").header("host",host);
+        if let Some(auth)=auth{r=r.header("authorization",format!("Bearer {auth}"));}
+        if let Some(origin)=origin{r=r.header("origin",origin);}
+        assert_eq!(app.clone().oneshot(r.body(Body::empty()).unwrap()).await.unwrap().status(),status);
+    }
+}

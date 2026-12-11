@@ -1,0 +1,1050 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..22da625508ca7e8b6fdaa785f60420c2f0e0bbae 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -308,6 +308,24 @@ version = "1.0.104"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
+ 
++[[package]]
++name = "aperture-native"
++version = "0.1.0"
++dependencies = [
++ "axum",
++ "getrandom 0.4.3",
++ "reqwest",
++ "rmcp",
++ "serde",
++ "serde_json",
++ "sha2 0.10.9",
++ "subtle",
++ "tokio",
++ "tokio-util",
++ "tower-http",
++ "uuid",
++]
++
+ [[package]]
+ name = "arbitrary"
+ version = "1.5.0"
+@@ -599,6 +617,58 @@ dependencies = [
+  "v_frame",
+ ]
+ 
++[[package]]
++name = "axum"
++version = "0.8.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "31b698c5f9a010f6573133b09e0de5408834d0c82f8d7475a89fc1867a71cd90"
++dependencies = [
++ "axum-core",
++ "bytes",
++ "form_urlencoded",
++ "futures-util",
++ "http",
++ "http-body",
++ "http-body-util",
++ "hyper",
++ "hyper-util",
++ "itoa",
++ "matchit",
++ "memchr",
++ "mime",
++ "percent-encoding",
++ "pin-project-lite",
++ "serde_core",
++ "serde_json",
++ "serde_path_to_error",
++ "serde_urlencoded",
++ "sync_wrapper",
++ "tokio",
++ "tower",
++ "tower-layer",
++ "tower-service",
++ "tracing",
++]
++
++[[package]]
++name = "axum-core"
++version = "0.5.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "08c78f31d7b1291f7ee735c1c6780ccde7785daae9a9206026862dab7d8792d1"
++dependencies = [
++ "bytes",
++ "futures-core",
++ "http",
++ "http-body",
++ "http-body-util",
++ "mime",
++ "pin-project-lite",
++ "sync_wrapper",
++ "tower-layer",
++ "tower-service",
++ "tracing",
++]
++
+ [[package]]
+ name = "base16ct"
+ version = "0.2.0"
+@@ -3743,11 +3813,13 @@ dependencies = [
+ name = "filmcraft"
+ version = "0.21.1"
+ dependencies = [
++ "aperture-native",
+  "chrono",
+  "cpal",
+  "craft",
+  "eframe",
+  "egui",
++ "filmcraft-automation",
+  "filmcraft-engine",
+  "filmcraft-export",
+  "filmcraft-format",
+@@ -3760,8 +3832,11 @@ dependencies = [
+  "log",
+  "objc2-foundation 0.3.2",
+  "rfd",
++ "serde",
+  "serde_json",
+  "thiserror 2.0.21",
++ "tokio",
++ "tokio-util",
+  "winresource",
+  "winsafe",
+ ]
+@@ -5130,12 +5205,41 @@ dependencies = [
+  "itoa",
+ ]
+ 
++[[package]]
++name = "http-body"
++version = "1.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ca2a8f2913ee65f60facd6a5905613afaa448497a0230cc41ce022d93290bc2c"
++dependencies = [
++ "bytes",
++ "http",
++]
++
++[[package]]
++name = "http-body-util"
++version = "0.1.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "23169fe34a5fbcdd3f3862e78fb9b6fccd5f02a6dc6f732547005d45631ce71c"
++dependencies = [
++ "bytes",
++ "futures-core",
++ "http",
++ "http-body",
++ "pin-project-lite",
++]
++
+ [[package]]
+ name = "httparse"
+ version = "1.10.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
+ 
++[[package]]
++name = "httpdate"
++version = "1.0.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
++
+ [[package]]
+ name = "hybrid-array"
+ version = "0.4.15"
+@@ -5145,6 +5249,51 @@ dependencies = [
+  "typenum",
+ ]
+ 
++[[package]]
++name = "hyper"
++version = "1.13.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0b4103e2402359816f712c8d94e2258d6a1af36030e67bdec27448b22526eb0c"
++dependencies = [
++ "atomic-waker",
++ "bytes",
++ "futures-core",
++ "http",
++ "http-body",
++ "httparse",
++ "httpdate",
++ "itoa",
++ "pin-project-lite",
++ "smallvec",
++ "tokio",
++ "want",
++]
++
++[[package]]
++name = "hyper-util"
++version = "0.1.22"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "94af64f0498600fb68aac31ebe9a148489f3f12b989fc22072be2b82368e268a"
++dependencies = [
++ "base64 0.23.1",
++ "bytes",
++ "futures-channel",
++ "futures-util",
++ "http",
++ "http-body",
++ "httparse",
++ "hyper",
++ "ipnet",
++ "libc",
++ "percent-encoding",
++ "pin-project-lite",
++ "socket2",
++ "sync_wrapper",
++ "tokio",
++ "tower-service",
++ "tracing",
++]
++
+ [[package]]
+ name = "iana-time-zone"
+ version = "0.1.65"
+@@ -5959,6 +6108,12 @@ version = "0.2.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "fc04a4c58212d57930a24bf47d3fa87485264a3a054e9c10e042eb373573ad3c"
+ 
++[[package]]
++name = "matchit"
++version = "0.8.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
++
+ [[package]]
+ name = "maybe-owned"
+ version = "0.3.4"
+@@ -6020,6 +6175,12 @@ dependencies = [
+  "autocfg",
+ ]
+ 
++[[package]]
++name = "mime"
++version = "0.3.18"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d5848f5a9e8117cf94f2f90faac24a87ff81600ff8628c1e3deaab572e76bfa1"
++
+ [[package]]
+ name = "minimal-lexical"
+ version = "0.2.1"
+@@ -7979,6 +8140,40 @@ version = "1.1.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
+ 
++[[package]]
++name = "reqwest"
++version = "0.13.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "16a1cfa75cc186dd73d5818e510e042e40927bccc9c236b061cea97e1eb08029"
++dependencies = [
++ "base64 0.23.1",
++ "bytes",
++ "futures-core",
++ "futures-util",
++ "http",
++ "http-body",
++ "http-body-util",
++ "hyper",
++ "hyper-util",
++ "js-sys",
++ "log",
++ "percent-encoding",
++ "pin-project-lite",
++ "serde",
++ "serde_json",
++ "sync_wrapper",
++ "tokio",
++ "tokio-util",
++ "tower",
++ "tower-http",
++ "tower-service",
++ "url",
++ "wasm-bindgen",
++ "wasm-bindgen-futures",
++ "wasm-streams",
++ "web-sys",
++]
++
+ [[package]]
+ name = "resvg"
+ version = "0.48.1"
+@@ -8060,19 +8255,30 @@ version = "3.6.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "ceb42e9e47443cd83a834dea57b5816d35481417bae72ade5dc5615c59122e26"
+ dependencies = [
++ "async-trait",
++ "base64 0.23.1",
++ "bytes",
+  "chrono",
+  "futures",
++ "http",
++ "http-body",
++ "http-body-util",
+  "indexmap",
+  "libc",
+  "pastey 0.2.3",
+  "pin-project-lite",
++ "rand 0.10.3",
++ "reqwest",
+  "rmcp-macros",
+  "schemars",
+  "serde",
+  "serde_json",
++ "sse-stream",
+  "thiserror 2.0.21",
+  "tokio",
++ "tokio-stream",
+  "tokio-util",
++ "tower-service",
+  "tracing",
+  "uuid",
+ ]
+@@ -8510,6 +8716,17 @@ dependencies = [
+  "zmij",
+ ]
+ 
++[[package]]
++name = "serde_path_to_error"
++version = "0.1.20"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "10a9ff822e371bb5403e391ecd83e182e0e77ba7f6fe0160b795797109d1b457"
++dependencies = [
++ "itoa",
++ "serde",
++ "serde_core",
++]
++
+ [[package]]
+ name = "serde_repr"
+ version = "0.1.21"
+@@ -8530,6 +8747,18 @@ dependencies = [
+  "serde_core",
+ ]
+ 
++[[package]]
++name = "serde_urlencoded"
++version = "0.7.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d3491c14715ca2294c4d6a88f15e84739788c1d030eed8c110436aafdaa2f3fd"
++dependencies = [
++ "form_urlencoded",
++ "itoa",
++ "ryu",
++ "serde",
++]
++
+ [[package]]
+ name = "sha2"
+ version = "0.10.9"
+@@ -8809,6 +9038,19 @@ dependencies = [
+  "unicode-segmentation",
+ ]
+ 
++[[package]]
++name = "sse-stream"
++version = "0.2.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c25ac7aff0abd1dbc474536e40416e1102c7dd9bfba0b9861c6d357f835dcfb4"
++dependencies = [
++ "bytes",
++ "futures-util",
++ "http-body",
++ "http-body-util",
++ "pin-project-lite",
++]
++
+ [[package]]
+ name = "stable_deref_trait"
+ version = "1.2.1"
+@@ -9271,6 +9513,15 @@ dependencies = [
+  "unicode-ident",
+ ]
+ 
++[[package]]
++name = "sync_wrapper"
++version = "1.0.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "38e2e59f9899319b8392d162b49e5c1aa92bea310f46378de43eba6e47f5aebb"
++dependencies = [
++ "futures-core",
++]
++
+ [[package]]
+ name = "synstructure"
+ version = "0.14.0"
+@@ -9549,6 +9800,7 @@ dependencies = [
+  "libc",
+  "mio",
+  "pin-project-lite",
++ "signal-hook-registry",
+  "socket2",
+  "tokio-macros",
+  "windows-sys 0.61.2",
+@@ -9565,6 +9817,17 @@ dependencies = [
+  "syn 3.0.6",
+ ]
+ 
++[[package]]
++name = "tokio-stream"
++version = "0.1.19"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a3d06f0b082ba57c26b79407372e57cf2a1e28124f78e9479fe80322cf53420b"
++dependencies = [
++ "futures-core",
++ "pin-project-lite",
++ "tokio",
++]
++
+ [[package]]
+ name = "tokio-util"
+ version = "0.7.19"
+@@ -9633,6 +9896,53 @@ version = "1.1.3+spec-1.1.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "06bdbd8cfc056b8d2e2e85f29b56a3bdbecb527cef81eb39e3e7b98af4652770"
+ 
++[[package]]
++name = "tower"
++version = "0.5.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ebe5ef63511595f1344e2d5cfa636d973292adc0eec1f0ad45fae9f0851ab1d4"
++dependencies = [
++ "futures-core",
++ "futures-util",
++ "pin-project-lite",
++ "sync_wrapper",
++ "tokio",
++ "tower-layer",
++ "tower-service",
++ "tracing",
++]
++
++[[package]]
++name = "tower-http"
++version = "0.6.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4cfcf7e2740e6fc6d4d688b4ef00650406bb94adf4731e43c096c3a19fe40840"
++dependencies = [
++ "bitflags 2.13.2",
++ "bytes",
++ "futures-util",
++ "http",
++ "http-body",
++ "http-body-util",
++ "pin-project-lite",
++ "tower",
++ "tower-layer",
++ "tower-service",
++ "url",
++]
++
++[[package]]
++name = "tower-layer"
++version = "0.3.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "121c2a6cda46980bb0fcd1647ffaf6cd3fc79a013de288782836f6df9c48780e"
++
++[[package]]
++name = "tower-service"
++version = "0.3.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8df9b6e13f2d32c91b9bd719c00d1958837bc7dec474d94952798cc8e69eeec3"
++
+ [[package]]
+ name = "tracing"
+ version = "0.1.44"
+@@ -9676,6 +9986,12 @@ dependencies = [
+  "petgraph",
+ ]
+ 
++[[package]]
++name = "try-lock"
++version = "0.2.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
++
+ [[package]]
+ name = "type-map"
+ version = "0.5.1"
+@@ -9978,6 +10294,15 @@ dependencies = [
+  "winapi-util",
+ ]
+ 
++[[package]]
++name = "want"
++version = "0.3.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ec4cdd0dd910afe868b7ef477227d8d538b46b3075031afee8a9f2acb0a2ed0b"
++dependencies = [
++ "try-lock",
++]
++
+ [[package]]
+ name = "wasi"
+ version = "0.11.1+wasi-snapshot-preview1"
+@@ -10049,6 +10374,19 @@ dependencies = [
+  "unicode-ident",
+ ]
+ 
++[[package]]
++name = "wasm-streams"
++version = "0.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9d1ec4f6517c9e11ae630e200b2b65d193279042e28edd4a2cda233e46670bbb"
++dependencies = [
++ "futures-util",
++ "js-sys",
++ "wasm-bindgen",
++ "wasm-bindgen-futures",
++ "web-sys",
++]
++
+ [[package]]
+ name = "wayland-backend"
+ version = "0.3.17"
+diff --git a/apps/filmcraft/Cargo.toml b/apps/filmcraft/Cargo.toml
+index 84e1a41037b197334fb36b239acdd3a2ade7e01d..47b21217181488822b43af491259582d06f6aec6 100644
+--- a/apps/filmcraft/Cargo.toml
++++ b/apps/filmcraft/Cargo.toml
+@@ -43,6 +43,11 @@ cpal = { git = "https://github.com/storytold/cpal", rev = "46a1628163deed5c3304e
+ chrono = { workspace = true, features = ["clock"] }
+ 
+ [target.'cfg(target_os = "macos")'.dependencies]
++aperture-native = { path = "../../../../native" }
++filmcraft-automation = { workspace = true }
++serde = { workspace = true }
++tokio = { version = "1", features = ["rt-multi-thread", "time", "net"] }
++tokio-util = "0.7"
+ # Files opened from Finder, and the Dock's Quit, arrive as Apple events.
+ craft = { workspace = true, features = ["platform-apple-events"] }
+ objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSProcessInfo", "NSString", "NSArray"] }
+diff --git a/apps/filmcraft/src/aperture_runtime.rs b/apps/filmcraft/src/aperture_runtime.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..aaeea6c3ed3a8de7d8339b4207a7338c29171032
+--- /dev/null
++++ b/apps/filmcraft/src/aperture_runtime.rs
+@@ -0,0 +1,118 @@
++//! Private MCP runtime for the one open editor. Never starts a daemon.
++use aperture_native::{Access, Policy, Gateway, GatewayConfig};
++use aperture_native::gateway::{random_token,serve_ready};
++use filmcraft_automation::FilmcraftMcp;
++use serde::Deserialize;
++use std::{path::PathBuf,process::{Child,Command,Stdio},sync::Mutex};
++use tokio_util::sync::CancellationToken;
++#[derive(Deserialize)]
++#[serde(rename_all="camelCase")]
++struct Settings {
++    local_enabled: bool, access: Access, approved_roots: Vec<PathBuf>,
++    local_bearer: String, tunnel_enabled: bool,
++}
++struct Prepared { port:u16, bridge_token:String, settings:Settings }
++static PREPARED: Mutex<Option<Prepared>> = Mutex::new(None);
++static STOP: Mutex<Option<CancellationToken>> = Mutex::new(None);
++static TUNNEL: Mutex<Option<Child>> = Mutex::new(None);
++pub fn is_bundle()->bool {
++    std::env::current_exe().ok().and_then(|p|p.file_name().map(|n|n=="ApertureCut")).unwrap_or(false)
++}
++fn support_dir() -> std::io::Result<PathBuf> {
++    let home = std::env::var_os("HOME").ok_or(std::io::ErrorKind::NotFound)?;
++    let dir = PathBuf::from(home).join("Library/Application Support/ApertureCut");
++    std::fs::create_dir_all(&dir)?;
++    Ok(dir)
++}
++pub fn lock_instance() -> std::io::Result<std::fs::File> {
++    let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(support_dir()?.join("editor.lock"))?;
++    file.try_lock()?;
++    Ok(file)
++}
++fn helper()->Option<PathBuf>{
++    std::env::current_exe().ok()?.parent().map(|p|p.join("aperture-config"))
++}
++pub fn configure_requested()->bool{
++    if !is_bundle()||!std::env::args_os().any(|a|a=="--configure-mcp"){return false;}
++    if let Some(h)=helper(){let _=Command::new(h).arg("--configure").status();}
++    true
++}
++fn settings()->Option<Settings>{
++    let h=helper()?;
++    let mut out=Command::new(&h).arg("--load").stderr(Stdio::null()).output().ok()?;
++    if out.status.code()==Some(2){
++        let status=Command::new(&h).arg("--configure").status().ok()?;
++        if !status.success(){return None;}
++        out=Command::new(&h).arg("--load").stderr(Stdio::null()).output().ok()?;
++    }
++    if !out.status.success(){return None;}
++    serde_json::from_slice(&out.stdout).ok()
++}
++pub fn prepare(launch:&mut crate::args::Launch){
++    if !is_bundle(){return;}
++    launch.control=Default::default();
++    launch.control_input_only=false;
++    if let Some(home)=std::env::var_os("HOME"){
++        launch.data_dir=Some(PathBuf::from(home).join("Library/Application Support/ApertureCut/editor"));
++    }
++    let Some(s)=settings().filter(|s|s.local_enabled)else{return;};
++    if s.local_bearer.len()!=64 || !s.local_bearer.bytes().all(|b|b.is_ascii_hexdigit()){
++        log::warn!("ApertureCut: invalid MCP credential");return;
++    }
++    let Ok(token)=random_token()else{return;};
++    let Ok(listener)=std::net::TcpListener::bind(("127.0.0.1",0))else{return;};
++    let Ok(addr)=listener.local_addr()else{return;};
++    let port=addr.port();drop(listener);
++    if let Ok(mut p)=PREPARED.lock(){
++        launch.control.port=Some(port);
++        launch.control.token=Some(token.clone());
++        *p=Some(Prepared{port,bridge_token:token,settings:s});
++    }
++}
++fn start_tunnel(stop:&CancellationToken){
++    let Some(h)=helper()else{return;};
++    if let Ok(mut slot)=TUNNEL.lock(){
++        if slot.is_some()||stop.is_cancelled(){return;}
++        match Command::new(h).arg("--tunnel-supervise").stdin(Stdio::piped())
++            .stdout(Stdio::null()).stderr(Stdio::null()).spawn(){
++            Ok(p)=>{*slot=Some(p);log::info!("ApertureCut: tunnel supervisor launched; registration not verified");},
++            Err(_)=>log::warn!("ApertureCut: unable to launch tunnel supervisor"),
++        }
++    }
++}
++pub fn start(){
++    let Some(p)=PREPARED.lock().ok().and_then(|mut x|x.take())else{return;};
++    let Ok(policy)=Policy::new(p.settings.access,p.settings.approved_roots)else{
++        log::warn!("ApertureCut: invalid approved folders; gateway disabled");return;
++    };
++    let Ok(inner)=FilmcraftMcp::bridge_with_token(&format!("127.0.0.1:{}",p.port),p.bridge_token)else{return;};
++    let Ok(ledger) = support_dir().and_then(|dir| aperture_native::receipts::Ledger::open(&dir.join("operations.jsonl"))) else {
++        log::error!("ApertureCut: operation journal unavailable; gateway disabled"); return;
++    };
++    let handler=Gateway::with_ledger(inner,policy,ledger);
++    let cfg=GatewayConfig{port:19790,bearer:p.settings.local_bearer};
++    let tunnel=p.settings.tunnel_enabled;
++    let stop=CancellationToken::new();
++    if let Ok(mut slot)=STOP.lock(){*slot=Some(stop.clone());}else{return;}
++    let _=std::thread::Builder::new().name("aperture-mcp".into()).spawn(move||{
++        let Ok(rt)=tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()else{return;};
++        let result=rt.block_on(serve_ready(handler,cfg,stop.clone(),||{
++            log::info!("ApertureCut: Premiere MCP listening on 127.0.0.1:19790");
++            if tunnel{start_tunnel(&stop);}
++        }));
++        if result.is_err(){log::warn!("ApertureCut: local gateway stopped or failed");}
++        stop_tunnel();
++    });
++}
++fn stop_tunnel(){
++    if let Ok(mut slot)=TUNNEL.lock(){
++        if let Some(mut p)=slot.take(){
++            drop(p.stdin.take());
++            let _=std::thread::Builder::new().name("aperture-tunnel-reap".into()).spawn(move||{let _=p.wait();});
++        }
++    }
++}
++pub fn stop(){
++    if let Ok(mut slot)=STOP.lock(){if let Some(s)=slot.take(){s.cancel();}}
++    stop_tunnel();
++}
+diff --git a/apps/filmcraft/src/main.rs b/apps/filmcraft/src/main.rs
+index fda72bf82e5cab476b86a5cf2807311f9ff08f8c..d2b07074237a6a1dac44ecb4ac71dac487eb6091 100644
+--- a/apps/filmcraft/src/main.rs
++++ b/apps/filmcraft/src/main.rs
+@@ -198,7 +198,12 @@ fn reject_nightly_cli_overrides(nightly: bool, launch: &Launch) {
+     }
+ }
+ 
++#[cfg(target_os = "macos")]
++mod aperture_runtime;
++
+ fn main() -> eframe::Result {
++    #[cfg(target_os = "macos")]
++    if aperture_runtime::configure_requested() { return Ok(()); }
+     let Some(arguments) = prepare_launch() else { return Ok(()) };
+     let nightly = launch_profile::current().is_nightly();
+     // Windows: the update helper is a copy of this program started with `--finish-update`. A
+@@ -244,6 +249,18 @@ fn main() -> eframe::Result {
+         tell(&format!("filmcraft: {e}\n\n{}", args::USAGE), true);
+         std::process::exit(2);
+     }
++    #[cfg(target_os = "macos")]
++    let _instance_guard = if aperture_runtime::is_bundle() {
++        match aperture_runtime::lock_instance() {
++            Ok(file) => Some(file),
++            Err(error) => { tell(&format!("ApertureCut: cannot acquire editor lock: {error}"), true); std::process::exit(1); }
++        }
++    } else { None };
++    #[cfg(target_os = "macos")]
++    if !nightly && aperture_runtime::is_bundle() {
++        aperture_runtime::prepare(&mut launch);
++        filmcraft_ui_egui::exit_hook::set(Box::new(aperture_runtime::stop));
++    }
+     let data_root = launch.data_dir.clone().or_else(default_data_dir);
+     let log_dir = data_root.as_ref().map(|d| d.join("Logs"));
+     log::info!("{} {} ({} {})", filmcraft_ui_egui::os_window::name(), version_text(), std::env::consts::OS, std::env::consts::ARCH);
+@@ -635,6 +652,11 @@ fn app_creator(
+             app.ui.mode = filmcraft_ui_egui::state::Mode::Edit;
+         }
+         app.set_startup_update_check(session_notice.is_none());
++        #[cfg(target_os = "macos")]
++        if aperture_runtime::is_bundle() {
++            app.set_startup_update_check(false);
++            app.disable_updates();
++        }
+         if let Some(health) = session_notice {
+             // Updated by ArtCraft Launcher, never by the stable updater.
+             app.disable_updates();
+@@ -671,6 +693,8 @@ fn app_creator(
+             // A listener that failed to bind has nothing to hold open.
+             if let Some(listening) = listening {
+                 app = app.with_control_listener(listening);
++                #[cfg(target_os = "macos")]
++                if aperture_runtime::is_bundle() { aperture_runtime::start(); }
+             }
+             // A listener that never came up is reported where a user or agent will see it:
+             // the status bar and `ui.inspect` → `control` (#3313).
+@@ -702,6 +726,8 @@ fn app_creator(
+ /// so it takes no agents this way.
+ fn agents(control_port: Option<u16>, data_dir: Option<std::path::PathBuf>, ctx: &egui::Context) -> filmcraft_ui_egui::agents::Agents {
+     use craft::automation::agents::{AgentLink, AgentSwitch, remove_stale_connection};
++    #[cfg(target_os = "macos")]
++    if aperture_runtime::is_bundle() { return Default::default(); }
+     if launch_profile::current().is_nightly() {
+         return Default::default();
+     }
+diff --git a/crates/automation/src/bridge.rs b/crates/automation/src/bridge.rs
+index 58c439a47594f351fd82a570c5df6c14a8f55ac0..a7dc516916157c2bcd772a7e10348f9aab39043d 100644
+--- a/crates/automation/src/bridge.rs
++++ b/crates/automation/src/bridge.rs
+@@ -57,6 +57,11 @@ impl BridgeClient {
+         Self::with_auth(addr.into(), Auth::Handshake(token))
+     }
+ 
++    /// Private explicit token for the ApertureCut gateway.
++    pub fn with_token(addr: impl Into<String>, token: String) -> Result<Self, AutomationError> {
++        Self::with_auth(addr.into(), Auth::Token(Some(token)))
++    }
++
+     fn with_auth(addr: String, auth: Auth) -> Result<Self, AutomationError> {
+         let host = addr.rsplit_once(':').map(|(h, _)| h).unwrap_or(&addr);
+         if !matches!(host, "127.0.0.1" | "localhost" | "[::1]" | "::1") {
+@@ -79,12 +84,12 @@ impl BridgeClient {
+             p.insert("wait".into(), json!(false));
+         }
+         let mut start = self.call("engine.execute", json!({"command": id, "params": params})).await?;
+-        let Some(job) = start.get("job").and_then(Value::as_u64) else { return Ok(start) };
++        let Some(job) = start.get("job").and_then(Value::as_u64) else { return Err(AutomationError::App("export started without a job id; outcome unknown".into())) };
+         let (result, offline) = loop {
+             tokio::time::sleep(JOB_POLL).await;
+             let jobs = self.call("engine.execute", json!({"command": "jobs.list", "params": {}})).await?;
+             let Some(j) = jobs.as_array().and_then(|a| a.iter().find(|j| j["id"].as_u64() == Some(job))).cloned() else {
+-                break (Value::Null, None);
++                return Err(AutomationError::App(format!("export job {job} unavailable; outcome unknown")));
+             };
+             if j["finished"].as_bool() == Some(true) {
+                 break (j["result"].clone(), j.get("offlineMedia").cloned());
+@@ -145,7 +150,7 @@ impl BridgeClient {
+                     drop(idle);
+                     return reply_result(&v);
+                 }
+-                Err(_) if attempt == 0 => {}
++                // Once dispatch starts, a lost reply cannot prove the command was not applied.
+                 Err(e) => return Err(e),
+             }
+         }
+@@ -321,6 +326,7 @@ pub(crate) mod tests {
+                 log.lock().await.push(req.clone());
+                 let reply = match req["params"]["command"].as_str() {
+                     Some("file.exportMedia") => json!({"job": 7, "path": "/tmp/out.mov"}),
++                    Some("jobs.list") if result.is_null() => json!([]),
+                     Some("jobs.list") => {
+                         polls += 1;
+                         let finished = polls >= 3;
+@@ -339,6 +345,30 @@ pub(crate) mod tests {
+         (addr, seen)
+     }
+ 
++    #[tokio::test]
++    async fn lost_reply_does_not_replay_edit() {
++        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
++        let bridge = BridgeClient::with_token(listener.local_addr().unwrap().to_string(), "test".into()).unwrap();
++        let request = tokio::spawn(async move { bridge.call("engine.execute", json!({"command":"edit.cut"})).await });
++        let (socket, _) = listener.accept().await.unwrap();
++        let (r, mut w) = socket.into_split();
++        let mut lines = BufReader::new(r).lines();
++        let auth: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
++        w.write_all(format!("{}\n", json!({"id":auth["id"],"ok":true})).as_bytes()).await.unwrap();
++        assert!(lines.next_line().await.unwrap().unwrap().contains("edit.cut"));
++        drop(lines);
++        drop(w);
++        assert!(tokio::time::timeout(Duration::from_secs(2), request).await.unwrap().unwrap().is_err());
++    }
++
++    #[tokio::test]
++    async fn missing_export_job_is_uncertain() {
++        let (addr, _) = fake_app(Value::Null).await;
++        let b = BridgeClient::new(addr).unwrap();
++        let err = b.execute("file.exportMedia", json!({"path":"out.mov","wait":true})).await.unwrap_err();
++        assert!(err.to_string().contains("outcome unknown"));
++    }
++
+     /// A refused connection names the launch command and the token requirement (#3436): the
+     /// reporter spent two ports and a debug-level console capture on a bare "connection refused".
+     #[tokio::test]
+diff --git a/crates/automation/src/long_job.rs b/crates/automation/src/long_job.rs
+index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..b48715c3e3586e4e6c9c9908354b5539df11b53c 100644
+--- a/crates/automation/src/long_job.rs
++++ b/crates/automation/src/long_job.rs
+@@ -52,7 +52,6 @@ impl FilmcraftMcp {
+     /// Run `id` (a [`LONG_COMMANDS`] entry, `wait: true`) as a job, reporting progress and
+     /// honouring cancellation.
+     pub(crate) async fn run_long(&self, id: &str, mut params: Value, context: &RequestContext<RoleServer>) -> CallToolResult {
+-        let started = SystemTime::now();
+         if let Some(p) = params.as_object_mut() {
+             p.insert("wait".into(), json!(false));
+         }
+@@ -61,6 +60,7 @@ impl FilmcraftMcp {
+             Ok(on) => on,
+             Err(e) => return CallToolResult::error(vec![Content::text(e.to_string())]),
+         };
++        let started = SystemTime::now();
+         let start = match self.run_on(&on, id, params).await {
+             Ok(v) => v,
+             Err(e) => return CallToolResult::error(vec![Content::text(e.to_string())]),
+@@ -68,18 +68,17 @@ impl FilmcraftMcp {
+         let Some(job) = start.get("job").and_then(Value::as_u64) else {
+             return CallToolResult::error(vec![Content::text(format!("{id} started no job: {start}"))]);
+         };
+-        let out = partial_output(&start);
++        let output = partial_output(&start);
+         let mut rep = Reporter { peer: context.peer.clone(), token: context.meta.get_progress_token(), last: 0.0 };
+         loop {
+-            let state = self.job_state(&on, job).await;
+-            let finished = state.as_ref().is_none_or(|j| j["finished"].as_bool() == Some(true));
+-            if let Some(j) = &state {
+-                let (done, total) = (j["done"].as_f64().unwrap_or(0.0), j["total"].as_f64().unwrap_or(0.0));
+-                rep.report(done, total, j["status"].as_str().unwrap_or_default()).await;
+-            }
+-            if finished {
+-                let offline = state.as_ref().and_then(|j| j.get("offlineMedia").cloned());
+-                let result = state.map(|j| j["result"].clone()).unwrap_or(Value::Null);
++            let Some(state) = self.job_state(&on, job).await else {
++                return CallToolResult::error(vec![Content::text(format!("export job {job} unavailable; outcome unknown"))]);
++            };
++            let (done, total) = (state["done"].as_f64().unwrap_or(0.0), state["total"].as_f64().unwrap_or(0.0));
++            rep.report(done, total, state["status"].as_str().unwrap_or_default()).await;
++            if state["finished"].as_bool() == Some(true) {
++                let offline = state.get("offlineMedia").cloned();
++                let result = state["result"].clone();
+                 if let Some(e) = result.get("error").and_then(Value::as_str) {
+                     return CallToolResult::error(vec![Content::text(format!("export failed: {e}"))]);
+                 }
+@@ -98,15 +97,21 @@ impl FilmcraftMcp {
+             }
+         }
+         // Cancelled: stop the encode at the next batch, wait for the worker, delete the partial file.
+-        let _ = self.run_on(&on, "jobs.cancel", json!({"job": job})).await;
++        if self.run_on(&on, "jobs.cancel", json!({"job": job})).await.is_err() {
++            return CallToolResult::error(vec![Content::text("cancel unconfirmed; output preserved")]);
++        }
+         for _ in 0..600 {
+-            if self.job_state(&on, job).await.is_none_or(|j| j["finished"].as_bool() == Some(true)) {
+-                break;
++            if let Some(state) = self.job_state(&on, job).await
++                && state["finished"].as_bool() == Some(true) {
++                if state["result"]["error"].as_str() == Some("cancelled") {
++                    remove_partial(&output, started);
++                    return CallToolResult::error(vec![Content::text("cancelled")]);
++                }
++                return CallToolResult::error(vec![Content::text("cancel requested; terminal output preserved")]);
+             }
+             tokio::time::sleep(POLL).await;
+         }
+-        remove_partial(&out, started);
+-        CallToolResult::error(vec![Content::text("cancelled")])
++        CallToolResult::error(vec![Content::text("cancel timed out; output preserved")])
+     }
+ 
+     /// The job's `jobs.list` entry.
+@@ -215,7 +220,6 @@ mod tests {
+         let dir = std::env::temp_dir().join(format!("fc-remove-partial-{}", std::process::id()));
+         let _ = std::fs::remove_dir_all(&dir);
+         std::fs::create_dir_all(&dir).unwrap();
+-        let started = SystemTime::now();
+         let ours = ["trailer000.png", "trailer123.png", "trailer.srt", "trailer.vtt"];
+         // same stem, written during the export, but not the export's (a PNG sequence never writes
+         // its unnumbered base name, nor a still past its last)
+@@ -239,7 +243,6 @@ mod tests {
+         let dir = std::env::temp_dir().join(format!("fc-remove-partial-movie-{}", std::process::id()));
+         let _ = std::fs::remove_dir_all(&dir);
+         std::fs::create_dir_all(&dir).unwrap();
+-        let started = SystemTime::now();
+         // a movie export writes one file: `clip1.mp4` and `clip002.mp4` are other exports
+         let ours = ["clip.mp4", "clip.srt"];
+         let theirs = ["clip1.mp4", "clip002.mp4", "clip2.mov"];
+@@ -261,7 +264,6 @@ mod tests {
+         let dir = std::env::temp_dir().join(format!("fc-remove-partial-digits-{}", std::process::id()));
+         let _ = std::fs::remove_dir_all(&dir);
+         std::fs::create_dir_all(&dir).unwrap();
+-        let started = SystemTime::now();
+         // stills numbered with four digits up to 1234: three or five digits, or 1235, are another export's
+         let ours = ["shot0000.tiff", "shot1234.tiff"];
+         let theirs = ["shot2.tiff", "shot12.tiff", "shot000.tiff", "shot01234.tiff", "shot1235.tiff"];
+@@ -318,7 +320,6 @@ mod tests {
+         let dir = std::env::temp_dir().join(format!("fc-remove-partial-sequence-{}", std::process::id()));
+         let _ = std::fs::remove_dir_all(&dir);
+         std::fs::create_dir_all(&dir).unwrap();
+-        let started = SystemTime::now();
+         let mut s = filmcraft_engine::Session::default();
+         s.execute("file.openDemoProject", json!({})).unwrap();
+         let path = dir.join("a.png").to_string_lossy().to_string();
+diff --git a/crates/automation/src/server.rs b/crates/automation/src/server.rs
+index 81d6fafee065bcd5380fa2efd81ee7abaed925c7..fbaf96278cc7183e7de7c9e9ba7b0f0486b49d41 100644
+--- a/crates/automation/src/server.rs
++++ b/crates/automation/src/server.rs
+@@ -47,9 +47,6 @@ fn join_error(e: tokio::task::JoinError) -> AutomationError {
+ #[derive(Clone)]
+ pub struct FilmcraftMcp {
+     backend: Arc<Backend>,
+-    /// Bridge `render_frame` moves the app's one playhead and screenshots the one Program monitor, so
+-    /// calls (which MCP clients may send in parallel) take turns instead of seeing each other's frame.
+-    render_lock: Arc<tokio::sync::Mutex<()>>,
+     tool_router: ToolRouter<Self>,
+ }
+ 
+@@ -212,14 +209,18 @@ fn wrap(r: Result<Value, AutomationError>) -> Result<CallToolResult, McpError> {
+ 
+ impl FilmcraftMcp {
+     pub fn headless(session: Session) -> Self {
+-        Self { backend: Arc::new(Backend::Headless(Arc::new(Mutex::new(session)))), render_lock: Arc::default(), tool_router: Self::tool_router() }
++        Self { backend: Arc::new(Backend::Headless(Arc::new(Mutex::new(session)))), tool_router: Self::tool_router() }
+     }
+     pub fn bridge(addr: &str) -> Result<Self, AutomationError> {
+-        Ok(Self { backend: Arc::new(Backend::Bridge(Arc::new(BridgeClient::new(addr)?))), render_lock: Arc::default(), tool_router: Self::tool_router() })
++        Ok(Self { backend: Arc::new(Backend::Bridge(Arc::new(BridgeClient::new(addr)?))), tool_router: Self::tool_router() })
++    }
++    /// ApertureCut: explicitly target the authenticated editor window.
++    pub fn bridge_with_token(addr: &str, token: String) -> Result<Self, AutomationError> {
++        Ok(Self { backend: Arc::new(Backend::Bridge(Arc::new(BridgeClient::with_token(addr, token)?))), tool_router: Self::tool_router() })
+     }
+     /// Plain `mcp`: the open window while agents may use it, otherwise headless ([`crate::live`]).
+     pub fn live(config: LiveConfig) -> Self {
+-        Self { backend: Arc::new(Backend::Live(Arc::new(Live::new(config)))), render_lock: Arc::default(), tool_router: Self::tool_router() }
++        Self { backend: Arc::new(Backend::Live(Arc::new(Live::new(config)))), tool_router: Self::tool_router() }
+     }
+ 
+     pub async fn serve_stdio(self) -> Result<(), AutomationError> {
+@@ -479,34 +480,11 @@ impl FilmcraftMcp {
+                 })
+             }
+             On::App(b) => {
+-                // held until the playhead is back, also for the no-`seconds` screenshot, which must not catch another call's seek
+-                let _turn = self.render_lock.lock().await;
+-                let Some(sec) = p.seconds else {
+-                    return self.screenshot(&b.clone(), Some("Program".into()), max).await;
+-                };
+-                let on = On::App(b.clone());
+-                // The Program monitor shows the playhead's frame, so the live playhead has to move
+-                // for the screenshot; put it (and the selection, which may follow it) back after,
+-                // so the tool stays read-only (#114).
+-                let before = match self.run_on(&on, "sequence.inspect", json!({})).await {
+-                    Ok(v) => v,
+-                    Err(e) => return Ok(fail(e)),
+-                };
+-                if let Err(e) = self.run_on(&on, "playhead.set", json!({"seconds": sec})).await {
+-                    return Ok(fail(e));
+-                }
+-                let shot = self.screenshot(&b.clone(), Some("Program".into()), max).await;
+-                if let Some(t) = before.get("playhead").and_then(Value::as_i64) {
+-                    let _ = self.run_on(&on, "playhead.set", json!({"time": t})).await;
++                if let Some(seconds) = p.seconds {
++                    self.capture(&b, "engine.renderFrame", json!({"seconds":seconds, "maxSide":max}), max).await
++                } else {
++                    self.screenshot(&b, Some("Program".into()), max).await
+                 }
+-                // only when it changed: selecting also leaves trim mode
+-                let now = self.run_on(&on, "sequence.inspect", json!({})).await.ok();
+-                if let Some(sel) = before.get("selection").filter(|v| v.is_array())
+-                    && now.as_ref().and_then(|n| n.get("selection")) != Some(sel)
+-                {
+-                    let _ = self.run_on(&on, "timeline.select", json!({"clips": sel})).await;
+-                }
+-                shot
+             }
+         }
+     }
+@@ -635,6 +613,9 @@ fn folders_reply(mut folders: Value) -> Value {
+ 
+ impl FilmcraftMcp {
+     async fn screenshot(&self, b: &BridgeClient, panel: Option<String>, max: u32) -> Result<CallToolResult, McpError> {
++        self.capture(b, "ui.screenshot", json!({"panel":panel}), max).await
++    }
++    async fn capture(&self, b: &BridgeClient, method: &str, mut params: Value, max: u32) -> Result<CallToolResult, McpError> {
+         // The desktop bridge needs a pathname, so use a freshly-created,
+         // owner-only directory rather than exposing image bytes at a
+         // predictable shared-temp filename.
+@@ -643,7 +624,8 @@ impl FilmcraftMcp {
+             Err(e) => return Ok(fail(format!("screenshot: {e}"))),
+         };
+         let path = dir.path().join("screenshot.png");
+-        if let Err(e) = b.call("ui.screenshot", json!({"path": path.to_string_lossy(), "panel": panel})).await {
++        params["path"] = json!(path.to_string_lossy());
++        if let Err(e) = b.call(method, params).await {
+             return Ok(fail(e));
+         }
+         let bytes = match tokio::fs::read(&path).await {
+diff --git a/crates/automation/src/server/tests.rs b/crates/automation/src/server/tests.rs
+index 7f34a4024b29baac10c1f3512426e0204899edc3..fd771cc81e64fe362ad806a30b3375e02473bba4 100644
+--- a/crates/automation/src/server/tests.rs
++++ b/crates/automation/src/server/tests.rs
+@@ -430,10 +430,8 @@ async fn parallel_bridge_render_frames_each_return_their_own_frame() {
+                             playhead.store(t, std::sync::atomic::Ordering::SeqCst);
+                             Value::Null
+                         }
+-                        ("ui.screenshot", _) => {
+-                            // the monitor shows whatever the playhead is at when the screenshot is taken
+-                            tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+-                            let shade = playhead.load(std::sync::atomic::Ordering::SeqCst) as u8;
++                        ("engine.renderFrame", _) => {
++                            let shade = req["params"]["seconds"].as_f64().unwrap() as u8;
+                             let img = image::RgbaImage::from_pixel(1, 1, image::Rgba([shade, 0, 0, 255]));
+                             img.save(req["params"]["path"].as_str().unwrap()).unwrap();
+                             Value::Null
+diff --git a/crates/ui-egui/src/control.rs b/crates/ui-egui/src/control.rs
+index 61984ca09718931f216799b42b0bdfb0beaf7b8f..4faa5dd9b7f5c89bebbc7df8ac6f292f46881a59 100644
+--- a/crates/ui-egui/src/control.rs
++++ b/crates/ui-egui/src/control.rs
+@@ -655,6 +655,20 @@ pub fn handle(app: &mut FilmcraftApp, ctx: &egui::Context, req: &ControlRequest)
+             app.engine_call = false;
+             Reply::from_result(r)
+         }
++        "engine.renderFrame" => {
++            let Some(path) = s("path") else { return err("missing output path") };
++            let Some(sec) = p["seconds"].as_f64() else { return err("missing seconds") };
++            let Some(seq) = app.session.active_sequence() else { return err("no sequence") };
++            let max = p["maxSide"].as_u64().unwrap_or(960);
++            let side = seq.settings.width.max(seq.settings.height).max(1);
++            let scale = if max == 0 { 1.0 } else { (max as f32 / side as f32).min(1.0) };
++            let img = match app.session.try_render_program_at(scale, filmcraft_time::Tick::from_seconds_f64(sec)) {
++                Ok(img) => img,
++                Err(e) => return err(&e.to_string()),
++            };
++            Reply::from_result(image::save_buffer_with_format(path, &img.over_black_rgba8(), img.w as u32, img.h as u32,
++                image::ColorType::Rgba8, image::ImageFormat::Png).map(|()| Value::Null).map_err(|e| e.to_string()))
++        }
+         "engine.commands" => Reply::from_result(app.session.execute("command.list", json!({})).map_err(|e| e.to_string())),
+         "ui.menu.list" => ok(menu_list(app)),
+         "ui.inspect" => ok(inspect(app, ctx)),
+diff --git a/crates/ui-egui/src/os_window.rs b/crates/ui-egui/src/os_window.rs
+index d139b73ed9a35e5ee579c5070a8a6b8264ee5878..9e2d2f94cc1bce0c7aa30d7d9feda41a7c86c19c 100644
+--- a/crates/ui-egui/src/os_window.rs
++++ b/crates/ui-egui/src/os_window.rs
+@@ -53,7 +53,7 @@ pub fn app_id() -> &'static str {
+ 
+ pub const fn name_for(identity: LaunchIdentity) -> &'static str {
+     match identity {
+-        LaunchIdentity::Stable => "FilmCraft",
++        LaunchIdentity::Stable => "ApertureCut",
+         LaunchIdentity::NightlyV1 => "FilmCraft Nightly",
+     }
+ }

@@ -1,0 +1,15 @@
+upstreams/
+runtime/
+build/
+dist/
+**/target/
+*.log
+*.dmg
+*.app/
+*.zip
+*.env
+*.key
+*.enc
+settings.json
+session.json
+.DS_Store

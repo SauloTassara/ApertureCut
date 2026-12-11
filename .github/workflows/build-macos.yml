@@ -1,0 +1,65 @@
+name: ApertureCut ARM64 validation
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: aperturecut-arm64-validation
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      CARGO_BUILD_JOBS: "2"
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_RELEASE_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify ARM64 environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -s)" = Darwin
+          test "$(uname -m)" = arm64
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+          df -h
+          rustup toolchain install 1.99.1 --profile minimal --component clippy --target aarch64-apple-darwin
+          rustup override set 1.99.1
+          rustc -Vv
+      - name: Swift and plist preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          plutil -lint macos/Info.plist
+          xcrun swiftc -typecheck -swift-version 5 -target arm64-apple-macosx27.0 -framework AppKit -framework Security macos/ApertureConfig.swift
+          bash -n scripts/build-macos.sh
+      - name: Native lint
+        run: cargo clippy --locked --manifest-path native/Cargo.toml --all-targets -- -D warnings
+      - name: Compile, test and package native editor
+        shell: bash
+        run: bash scripts/build-macos.sh
+      - name: FilmCraft automation regression tests
+        shell: bash
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/build/cargo-editor
+          MACOSX_DEPLOYMENT_TARGET: "27.0"
+        run: cargo test --locked --release --manifest-path upstreams/filmcraft/Cargo.toml --target aarch64-apple-darwin -p filmcraft-automation --lib
+      - name: Artifact checksum
+        run: cd dist && shasum -a 256 ApertureCut-arm64.app.zip > SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ApertureCut-arm64-development
+          path: |
+            dist/ApertureCut-arm64.app.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

@@ -1,0 +1,15 @@
+{
+  "palmier": {
+    "url": "https://github.com/palmier-io/palmier-pro.git",
+    "ref": "last-gpl-source",
+    "commit": "8805801fa4df8bc2dbc57cb0a854a1f5108f95c6",
+    "purpose": "Source for selected native AI and transcript editing modules"
+  },
+  "filmcraft": {
+    "url": "https://github.com/storytold/filmcraft.git",
+    "ref": "main",
+    "commit": "649f2768dcfa3dfd41bbff4d8b8321d9b7393ab0",
+    "version": "0.21.1",
+    "purpose": "Authoritative native desktop editor and engine"
+  }
+}
