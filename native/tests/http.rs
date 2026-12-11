@@ -11,7 +11,7 @@ const TOKEN:&str="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 const HOST:&str="127.0.0.1:19790";
 
 #[derive(Clone,Default)]
-struct MockEditor {edits:Arc<AtomicU64>,race:Arc<std::sync::atomic::AtomicBool>,slow:Arc<std::sync::atomic::AtomicBool>,cancelled:Arc<std::sync::atomic::AtomicBool>}
+struct MockEditor {started: Arc<tokio::sync::Notify>,edits:Arc<AtomicU64>,race:Arc<std::sync::atomic::AtomicBool>,slow:Arc<std::sync::atomic::AtomicBool>,cancelled:Arc<std::sync::atomic::AtomicBool>}
 impl ServerHandler for MockEditor{
     fn get_info(&self)->ServerConfig{ServerConfig::new(ServerCapabilities::builder().enable_tools().build())}
     async fn list_tools(&self,_:Option<PaginatedRequestParams>,_:RequestContext<RoleServer>)->Result<ListToolsResult,ErrorData>{
@@ -27,6 +27,7 @@ impl ServerHandler for MockEditor{
                 let envelope=Value::Object(req.arguments.clone().unwrap_or_default());
                 if self.race.swap(false,Ordering::SeqCst){self.edits.fetch_add(1,Ordering::SeqCst);}
                 if self.slow.load(Ordering::SeqCst){
+                    self.started.notify_one();
                     ctx.ct.cancelled().await;
                     self.cancelled.store(true,Ordering::SeqCst);
                     return Ok(CallToolResult::error(vec![Content::text("cancelled")]).into());
@@ -182,4 +183,33 @@ async fn successful_export_receipt_replays_even_after_output_exists(){
     assert_eq!(data(&first),data(&again));
     assert_eq!(count.load(Ordering::SeqCst),1);
     assert_eq!(std::fs::read(&path).unwrap(),b"synthetic export");
+}
+
+#[tokio::test]
+async fn closed_http_socket_cancels_dispatched_work() {
+    use tokio::io::AsyncWriteExt;
+    use std::time::Duration;
+    let editor = MockEditor::default();
+    editor.slow.store(true, Ordering::SeqCst);
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let gateway = Gateway::new(editor.clone(), Policy::new(Access::Full, vec![]).unwrap());
+    let app = router(gateway, GatewayConfig { port: addr.port(), bearer: TOKEN.into() }, CancellationToken::new()).unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let message = |id, name, args| json!({"jsonrpc":"2.0","id":id,"method":"tools/call","params":{"name":name,"arguments":args}});
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let snap: Value = client.post(format!("http://{addr}/mcp")).bearer_auth(TOKEN)
+        .header("accept","application/json, text/event-stream")
+        .json(&message(1, "premiere_snapshot", json!({}))).send().await.unwrap().json().await.unwrap();
+    let rev = data(&snap["result"])["revision"].clone();
+    let body = message(2, "command_run", json!({"id":"timeline.place","expected_revision":rev,"operation_id":"disconnect-1"})).to_string();
+    let request = format!("POST /mcp HTTP/1.1\r\nHost: {addr}\r\nAuthorization: Bearer {TOKEN}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: {}\r\n\r\n{body}", body.len());
+    let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+    stream.write_all(request.as_bytes()).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(5), editor.started.notified()).await.unwrap();
+    drop(stream);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !editor.cancelled.load(Ordering::SeqCst) { tokio::time::sleep(Duration::from_millis(10)).await; }
+    }).await.expect("disconnected request still owns a running mutation");
+    server.abort();
 }

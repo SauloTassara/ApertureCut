@@ -1435,10 +1435,64 @@ index 81d6fafee065bcd5380fa2efd81ee7abaed925c7..b17620511e590ade78a8931c16f7141c
              return Err(McpError::invalid_params(m, None));
          }
 diff --git a/crates/automation/src/server/tests.rs b/crates/automation/src/server/tests.rs
-index 7f34a4024b29baac10c1f3512426e0204899edc3..e6e0aa73af4008c9f7ca6edb035a91795e1c1719 100644
+index 7f34a4024b29baac10c1f3512426e0204899edc3..2c3ca8c0b14939430f8a6ec297f44af79e684e2d 100644
 --- a/crates/automation/src/server/tests.rs
 +++ b/crates/automation/src/server/tests.rs
-@@ -267,7 +267,8 @@ async fn export_progress_and_cancel() {
+@@ -47,11 +47,13 @@ struct Client {
+ }
+ 
+ impl Client {
+-    fn start(s: Session) -> Self {
++    fn start(s: Session) -> Self { Self::with_server(FilmcraftMcp::headless(s)) }
++
++    fn with_server(server: FilmcraftMcp) -> Self {
+         use tokio::io::AsyncBufReadExt;
+         let (tx, server_in) = tokio::io::duplex(1 << 22);
+         let (server_out, rx) = tokio::io::duplex(1 << 22);
+-        tokio::spawn(FilmcraftMcp::headless(s).serve_io(server_in, server_out));
++        tokio::spawn(server.serve_io(server_in, server_out));
+         Self { tx, rx: tokio::io::BufReader::new(rx).lines() }
+     }
+     async fn send(&mut self, line: &str) {
+@@ -75,6 +77,37 @@ impl Client {
+     }
+ }
+ 
++#[tokio::test]
++async fn lost_guarded_start_reply_signals_the_actual_worker() {
++    use filmcraft_engine::{Job, JobKind, aperture_export::ExportLease};
++    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
++    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
++    let addr = listener.local_addr().unwrap();
++    let job = Job::new(17, "synthetic".into(), JobKind::Export);
++    let worker = job.clone();
++    let peer = tokio::spawn(async move {
++        let (stream, _) = listener.accept().await.unwrap();
++        let (r, mut w) = stream.into_split();
++        let mut lines = BufReader::new(r).lines();
++        let auth: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
++        w.write_all(format!("{}\n",json!({"id":auth["id"],"ok":true})).as_bytes()).await.unwrap();
++        let start: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
++        assert_eq!(start["method"], "engine.apertureExecute");
++        ExportLease::launch(start["params"]["exportLease"].as_u64().unwrap(), || Ok(((),worker))).unwrap();
++        // End TCP after starting the worker, without sending its job ID.
++    });
++    let mut client = Client::with_server(FilmcraftMcp::bridge_with_token(&addr.to_string(), "test".into()).unwrap());
++    client.init().await;
++    let reply = client.call(1, "aperture_internal_execute",
++        json!({"tool":"command_run","expected":{},"arguments":{"id":"file.exportMedia","params":{"wait":true}}})).await;
++    peer.await.unwrap();
++    assert_eq!(reply["result"]["isError"], true, "{reply}");
++    assert!(job.progress.cancel.load(std::sync::atomic::Ordering::Relaxed));
++    assert!(filmcraft_engine::aperture_export::busy());
++    *job.result.lock().unwrap() = Some(Err("cancelled".into()));
++    assert!(!filmcraft_engine::aperture_export::busy());
++}
++
+ /// #499: `media_import` takes `paths` (a required array), and forwards `bin` / `image_sequence` to `file.import`.
+ #[test]
+ fn media_import_schema_and_params() {
+@@ -267,7 +300,8 @@ async fn export_progress_and_cancel() {
          pong = false;
      }
      assert!(notes >= 2 && pong, "{notes} notifications, ping answered during the export: {pong}");
@@ -1448,7 +1502,7 @@ index 7f34a4024b29baac10c1f3512426e0204899edc3..e6e0aa73af4008c9f7ca6edb035a9179
      c.send(&export(4, "b.mp4", Some(json!(7)), 20.0)).await;
      loop {
          let m = c.next().await;
-@@ -299,10 +300,9 @@ async fn export_progress_and_cancel() {
+@@ -299,10 +333,9 @@ async fn export_progress_and_cancel() {
          tokio::time::sleep(std::time::Duration::from_millis(100)).await;
      };
      assert_eq!(last["result"]["error"], "cancelled", "{last}");
@@ -1462,7 +1516,7 @@ index 7f34a4024b29baac10c1f3512426e0204899edc3..e6e0aa73af4008c9f7ca6edb035a9179
      // and still no response for the cancelled request
      c.send(r#"{"jsonrpc":"2.0","id":5,"method":"ping"}"#).await;
      loop {
-@@ -430,10 +430,8 @@ async fn parallel_bridge_render_frames_each_return_their_own_frame() {
+@@ -430,10 +463,8 @@ async fn parallel_bridge_render_frames_each_return_their_own_frame() {
                              playhead.store(t, std::sync::atomic::Ordering::SeqCst);
                              Value::Null
                          }
