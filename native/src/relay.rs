@@ -20,7 +20,7 @@ impl Relay{
         let transport=StreamableHttpClientTransport::with_client(client,cfg);
         tokio::time::timeout(Duration::from_secs(5),().serve(transport)).await
             .map_err(|_|ErrorData::internal_error("Open ApertureCut first; the local gateway is unavailable",None))?
-            .map_err(|_|ErrorData::internal_error("Open ApertureCut first, or check the local MCP configuration",None))
+            .map_err(|_|ErrorData::internal_error("Open ApertureCut first, or refresh tools if the local MCP token was rotated",None))
     }
 }
 impl ServerHandler for Relay{
@@ -51,8 +51,9 @@ impl ServerHandler for Relay{
         let reply=tokio::select!{
             r=connection.call_tool_once(p)=>r,
             _=ctx.ct.cancelled()=>{
-                // rmcp 3.6 call_tool_once cancels on drop. In addition, explicitly
-                // signal the gateway by operation ID on a separate connection.
+                // rmcp 3.6 call_tool_once cancels on drop. Reset the cached connection
+                // and explicitly signal the gateway by operation ID on a separate connection.
+                *lock=None;
                 if let Some(op)=op{
                     let relay=self.clone();
                     tokio::spawn(async move{
@@ -78,12 +79,25 @@ fn config_helper()->Result<PathBuf,String>{
     let exe=std::env::current_exe().map_err(|_|"cannot locate relay")?;
     Ok(exe.parent().ok_or("relay has no containing directory")?.join("aperture-config"))
 }
+fn interpret_helper_token_output(code:Option<i32>,success:bool,stdout:&[u8])->Result<String,&'static str>{
+    if !success{
+        return match code{
+            Some(2)=>Err("Open ApertureCut (or ApertureCut MCP Setup) and enable local Premiere MCP first"),
+            _=>Err("Local MCP configuration in ~/Library/Application Support/ApertureCut/mcp-settings.json is invalid; quit ApertureCut and run ApertureCut MCP Setup"),
+        };
+    }
+    let raw=std::str::from_utf8(stdout).map_err(|_|"invalid local credential")?;
+    let trimmed=raw.trim();
+    if trimmed.len()!=64||!trimmed.bytes().all(|b|b.is_ascii_hexdigit()){
+        return Err("invalid local credential");
+    }
+    Ok(trimmed.to_owned())
+}
 pub async fn run()->Result<(),String>{
     let helper=config_helper()?;
-    let result=std::process::Command::new(helper).arg("--local-token").output().map_err(|_|"native Keychain helper unavailable")?;
-    if !result.status.success(){return Err("Open ApertureCut and configure the local MCP first".into());}
-    let token=String::from_utf8(result.stdout).map_err(|_|"invalid local credential")?;
-    let relay=Relay::new(token.trim().to_owned(),19790)?;
+    let result=std::process::Command::new(helper).arg("--local-token").output().map_err(|_|"native MCP configuration helper unavailable")?;
+    let token=interpret_helper_token_output(result.status.code(),result.status.success(),&result.stdout)?;
+    let relay=Relay::new(token,19790)?;
     relay.serve(stdio()).await.map_err(|_|"MCP initialization failed")?.waiting().await.map_err(|_|"MCP relay stopped unexpectedly")?;
     Ok(())
 }
@@ -91,6 +105,107 @@ pub async fn run()->Result<(),String>{
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn helper_token_output_distinguishes_missing_invalid_and_valid_tokens() {
+        let missing = interpret_helper_token_output(Some(2), false, b"").unwrap_err();
+        assert!(missing.contains("enable local Premiere MCP first"), "{missing}");
+        assert!(!missing.contains("Keychain"), "{missing}");
+
+        let corrupt = interpret_helper_token_output(Some(1), false, b"").unwrap_err();
+        assert!(corrupt.contains("mcp-settings.json"), "{corrupt}");
+        assert!(corrupt.contains("ApertureCut MCP Setup"), "{corrupt}");
+
+        let signaled = interpret_helper_token_output(None, false, b"").unwrap_err();
+        assert!(signaled.contains("mcp-settings.json"), "{signaled}");
+
+        let malformed = interpret_helper_token_output(Some(0), true, b"not-a-64-char-hex-token\n").unwrap_err();
+        assert_eq!(malformed, "invalid local credential");
+
+        let valid_hex = format!("{}\n", "0123456789abcdef".repeat(4));
+        let ok = interpret_helper_token_output(Some(0), true, valid_hex.as_bytes()).unwrap();
+        assert_eq!(ok.len(), 64);
+    }
+
+    #[tokio::test]
+    async fn cancelled_tool_call_clears_cached_data_connection_and_recovers() {
+        use crate::{Access, Gateway, GatewayConfig, Policy};
+        use rmcp::model::{CallToolResult, ContentBlock as Content};
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let token = "b".repeat(64);
+        let entered = Arc::new(tokio::sync::Notify::new());
+        #[derive(Clone)]
+        struct SlowEditor {
+            entered: Arc<tokio::sync::Notify>,
+        }
+        impl ServerHandler for SlowEditor {
+            async fn call_tool(
+                &self,
+                p: CallToolRequestParams,
+                ctx: RequestContext<RoleServer>,
+            ) -> Result<CallToolResponse, ErrorData> {
+                if p.name == "doc_inspect" && p.arguments.as_ref().and_then(|a| a.get("slow")).is_some() {
+                    self.entered.notify_one();
+                    ctx.ct.cancelled().await;
+                    return Ok(CallToolResult::error(vec![Content::text("cancelled")]).into());
+                }
+                Ok(CallToolResult::success(vec![Content::text("{\"project\":{\"id\":1}}")]).into())
+            }
+        }
+        let app = crate::gateway::router(
+            Gateway::new(
+                SlowEditor { entered: entered.clone() },
+                Policy::new(Access::Inspect, vec![]).unwrap(),
+            ),
+            GatewayConfig { port, bearer: token.clone() },
+            tokio_util::sync::CancellationToken::new(),
+        )
+        .unwrap();
+        let http = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let relay = Relay::new(token, port).unwrap();
+        let relay_handle = relay.clone();
+        let (client_io, server_io) = tokio::io::duplex(8192);
+        let server = tokio::spawn(async move { relay_handle.serve(server_io).await.unwrap().waiting().await });
+        let client = ().serve(client_io).await.unwrap();
+
+        let slow_args = serde_json::json!({"slow": true}).as_object().unwrap().clone();
+        let mut slow_call = Box::pin(
+            client.call_tool_once(CallToolRequestParams::new("doc_inspect").with_arguments(slow_args)),
+        );
+        tokio::select! {
+            _ = &mut slow_call => panic!("slow call returned before cancellation"),
+            _ = entered.notified() => {}
+        }
+        drop(slow_call);
+
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                if relay.connection.lock().await.is_none() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("cancelled call should clear cached data connection");
+
+        let fast = tokio::time::timeout(
+            Duration::from_secs(5),
+            client.call_tool_once(CallToolRequestParams::new("doc_inspect")),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let CallToolResponse::Complete(fast_res) = fast else {
+            panic!("missing recovery response");
+        };
+        assert_ne!(fast_res.is_error, Some(true));
+
+        drop(client);
+        server.abort();
+        http.abort();
+    }
 
     #[tokio::test]
     async fn explicit_cancel_reaches_gateway_while_data_connection_is_busy() {

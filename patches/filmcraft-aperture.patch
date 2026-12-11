@@ -1,5 +1,5 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..22da625508ca7e8b6fdaa785f60420c2f0e0bbae 100644
+index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..b736cc9aed1aafe0258e0c5bac76c99f876874f3 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -308,6 +308,24 @@ version = "1.0.104"
@@ -112,7 +112,15 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..22da625508ca7e8b6fdaa785f60420c2
   "winresource",
   "winsafe",
  ]
-@@ -5130,12 +5205,41 @@ dependencies = [
+@@ -3975,6 +4050,7 @@ dependencies = [
+  "serde_json",
+  "thiserror 2.0.21",
+  "web-time",
++ "winapi-util",
+ ]
+ 
+ [[package]]
+@@ -5130,12 +5206,41 @@ dependencies = [
   "itoa",
  ]
  
@@ -154,7 +162,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..22da625508ca7e8b6fdaa785f60420c2
  [[package]]
  name = "hybrid-array"
  version = "0.4.15"
-@@ -5145,6 +5249,51 @@ dependencies = [
+@@ -5145,6 +5250,51 @@ dependencies = [
   "typenum",
  ]
  
@@ -206,7 +214,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..22da625508ca7e8b6fdaa785f60420c2
  [[package]]
  name = "iana-time-zone"
  version = "0.1.65"
-@@ -5959,6 +6108,12 @@ version = "0.2.3"
+@@ -5959,6 +6109,12 @@ version = "0.2.3"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "fc04a4c58212d57930a24bf47d3fa87485264a3a054e9c10e042eb373573ad3c"
  
@@ -219,7 +227,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..22da625508ca7e8b6fdaa785f60420c2
  [[package]]
  name = "maybe-owned"
  version = "0.3.4"
-@@ -6020,6 +6175,12 @@ dependencies = [
+@@ -6020,6 +6176,12 @@ dependencies = [
   "autocfg",
  ]
  
@@ -232,7 +240,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..22da625508ca7e8b6fdaa785f60420c2
  [[package]]
  name = "minimal-lexical"
  version = "0.2.1"
-@@ -7979,6 +8140,40 @@ version = "1.1.0"
+@@ -7979,6 +8141,40 @@ version = "1.1.0"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
  
@@ -273,7 +281,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..22da625508ca7e8b6fdaa785f60420c2
  [[package]]
  name = "resvg"
  version = "0.48.1"
-@@ -8060,19 +8255,30 @@ version = "3.6.0"
+@@ -8060,19 +8256,30 @@ version = "3.6.0"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "ceb42e9e47443cd83a834dea57b5816d35481417bae72ade5dc5615c59122e26"
  dependencies = [
@@ -304,7 +312,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..22da625508ca7e8b6fdaa785f60420c2
   "tracing",
   "uuid",
  ]
-@@ -8510,6 +8716,17 @@ dependencies = [
+@@ -8510,6 +8717,17 @@ dependencies = [
   "zmij",
  ]
  
@@ -322,7 +330,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..22da625508ca7e8b6fdaa785f60420c2
  [[package]]
  name = "serde_repr"
  version = "0.1.21"
-@@ -8530,6 +8747,18 @@ dependencies = [
+@@ -8530,6 +8748,18 @@ dependencies = [
   "serde_core",
  ]
  
@@ -341,7 +349,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..22da625508ca7e8b6fdaa785f60420c2
  [[package]]
  name = "sha2"
  version = "0.10.9"
-@@ -8809,6 +9038,19 @@ dependencies = [
+@@ -8809,6 +9039,19 @@ dependencies = [
   "unicode-segmentation",
  ]
  
@@ -361,7 +369,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..22da625508ca7e8b6fdaa785f60420c2
  [[package]]
  name = "stable_deref_trait"
  version = "1.2.1"
-@@ -9271,6 +9513,15 @@ dependencies = [
+@@ -9271,6 +9514,15 @@ dependencies = [
   "unicode-ident",
  ]
  
@@ -377,7 +385,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..22da625508ca7e8b6fdaa785f60420c2
  [[package]]
  name = "synstructure"
  version = "0.14.0"
-@@ -9549,6 +9800,7 @@ dependencies = [
+@@ -9549,6 +9801,7 @@ dependencies = [
   "libc",
   "mio",
   "pin-project-lite",
@@ -385,7 +393,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..22da625508ca7e8b6fdaa785f60420c2
   "socket2",
   "tokio-macros",
   "windows-sys 0.61.2",
-@@ -9565,6 +9817,17 @@ dependencies = [
+@@ -9565,6 +9818,17 @@ dependencies = [
   "syn 3.0.6",
  ]
  
@@ -403,7 +411,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..22da625508ca7e8b6fdaa785f60420c2
  [[package]]
  name = "tokio-util"
  version = "0.7.19"
-@@ -9633,6 +9896,53 @@ version = "1.1.3+spec-1.1.0"
+@@ -9633,6 +9897,53 @@ version = "1.1.3+spec-1.1.0"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "06bdbd8cfc056b8d2e2e85f29b56a3bdbecb527cef81eb39e3e7b98af4652770"
  
@@ -457,7 +465,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..22da625508ca7e8b6fdaa785f60420c2
  [[package]]
  name = "tracing"
  version = "0.1.44"
-@@ -9676,6 +9986,12 @@ dependencies = [
+@@ -9676,6 +9987,12 @@ dependencies = [
   "petgraph",
  ]
  
@@ -470,7 +478,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..22da625508ca7e8b6fdaa785f60420c2
  [[package]]
  name = "type-map"
  version = "0.5.1"
-@@ -9978,6 +10294,15 @@ dependencies = [
+@@ -9978,6 +10295,15 @@ dependencies = [
   "winapi-util",
  ]
  
@@ -486,7 +494,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..22da625508ca7e8b6fdaa785f60420c2
  [[package]]
  name = "wasi"
  version = "0.11.1+wasi-snapshot-preview1"
-@@ -10049,6 +10374,19 @@ dependencies = [
+@@ -10049,6 +10375,19 @@ dependencies = [
   "unicode-ident",
  ]
  
@@ -524,134 +532,298 @@ index 84e1a41037b197334fb36b239acdd3a2ade7e01d..47b21217181488822b43af491259582d
  objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSProcessInfo", "NSString", "NSArray"] }
 diff --git a/apps/filmcraft/src/aperture_runtime.rs b/apps/filmcraft/src/aperture_runtime.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..c1bb131d1c5c603d8a0c14a7b8ad4a96605b766e
+index 0000000000000000000000000000000000000000..241d8afa908750225cc39a888087a9d98c3be62a
 --- /dev/null
 +++ b/apps/filmcraft/src/aperture_runtime.rs
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,283 @@
 +//! Private MCP runtime for the one open editor. Never starts a daemon.
-+use aperture_native::{Access, Policy, Gateway, GatewayConfig};
-+use aperture_native::gateway::{random_token,serve_ready};
++use aperture_native::{Access, Gateway, GatewayConfig, Policy};
++use aperture_native::gateway::{random_token, serve_ready};
 +use filmcraft_automation::FilmcraftMcp;
 +use serde::Deserialize;
-+use std::{path::PathBuf,process::{Child,Command,Stdio},sync::Mutex};
++use std::{
++    path::PathBuf,
++    process::{Child, Command, Stdio},
++    sync::Mutex,
++};
 +use tokio_util::sync::CancellationToken;
++
 +#[derive(Deserialize)]
-+#[serde(rename_all="camelCase")]
++#[serde(rename_all = "camelCase")]
 +struct Settings {
-+    local_enabled: bool, access: Access, approved_roots: Vec<PathBuf>,
-+    local_bearer: String, tunnel_enabled: bool,
++    local_enabled: bool,
++    access: Access,
++    approved_roots: Vec<PathBuf>,
++    local_bearer: String,
++    tunnel_enabled: bool,
 +}
-+struct Prepared { port:u16, bridge_token:String, settings:Settings }
++
++struct Prepared {
++    port: u16,
++    bridge_token: String,
++    settings: Settings,
++}
++
 +static PREPARED: Mutex<Option<Prepared>> = Mutex::new(None);
 +static STOP: Mutex<Option<CancellationToken>> = Mutex::new(None);
 +static TUNNEL: Mutex<Option<Child>> = Mutex::new(None);
-+pub fn is_bundle()->bool {
-+    std::env::current_exe().ok().and_then(|p|p.file_name().map(|n|n=="ApertureCut")).unwrap_or(false)
++
++pub fn is_bundle() -> bool {
++    std::env::current_exe()
++        .ok()
++        .and_then(|p| p.file_name().map(|n| n == "ApertureCut"))
++        .unwrap_or(false)
 +}
++
 +fn support_dir() -> std::io::Result<PathBuf> {
 +    let home = std::env::var_os("HOME").ok_or(std::io::ErrorKind::NotFound)?;
-+    let dir = PathBuf::from(home).join("Library/Application Support/ApertureCut");
++    let home_path = PathBuf::from(home);
++    if !home_path.is_absolute() || home_path.as_os_str() == "/" {
++        return Err(std::io::Error::new(
++            std::io::ErrorKind::InvalidInput,
++            "invalid HOME directory",
++        ));
++    }
++    let dir = home_path.join("Library/Application Support/ApertureCut");
 +    std::fs::create_dir_all(&dir)?;
++    let meta = std::fs::symlink_metadata(&dir)?;
++    if meta.file_type().is_symlink() || !meta.is_dir() {
++        return Err(std::io::Error::new(
++            std::io::ErrorKind::InvalidInput,
++            "ApertureCut support path must be a real directory",
++        ));
++    }
++    #[cfg(unix)]
++    {
++        use std::os::unix::fs::PermissionsExt;
++        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
++    }
 +    Ok(dir)
 +}
++
 +pub fn lock_instance() -> std::io::Result<std::fs::File> {
-+    let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(support_dir()?.join("editor.lock"))?;
++    let file = std::fs::OpenOptions::new()
++        .create(true)
++        .truncate(false)
++        .write(true)
++        .open(support_dir()?.join("editor.lock"))?;
 +    file.try_lock()?;
 +    Ok(file)
 +}
-+fn helper()->Option<PathBuf>{
-+    std::env::current_exe().ok()?.parent().map(|p|p.join("aperture-config"))
++
++fn helper() -> Option<PathBuf> {
++    std::env::current_exe()
++        .ok()?
++        .parent()
++        .map(|p| p.join("aperture-config"))
 +}
-+pub fn configure_requested()->bool{
-+    if !is_bundle()||!std::env::args_os().any(|a|a=="--configure-mcp"){return false;}
-+    let Ok(lease)=lock_instance() else { if let Some(h)=helper(){let _=Command::new(h).arg("--busy").status();} return true; };
-+    if let Some(h)=helper(){let _=Command::new(h).arg("--configure-locked").stdin(Stdio::from(lease)).status();}
-+    true
++
++/// None: ordinary editor launch. Setup exits 0 only after a successful save;
++/// 3 means cancelled, 4 means the busy dialog was shown, 1 means setup failed.
++pub fn configure_requested() -> Option<i32> {
++    if !is_bundle() || !std::env::args_os().any(|a| a == "--configure-mcp") {
++        return None;
++    }
++    let Some(h) = helper() else { return Some(1) };
++    let lease = match lock_instance() {
++        Ok(file) => file,
++        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
++            let shown = Command::new(h).arg("--busy").status().is_ok_and(|s| s.success());
++            return Some(if shown { 4 } else { 1 });
++        }
++        Err(_) => return Some(1),
++    };
++    let code = Command::new(h)
++        .arg("--configure-locked")
++        .stdin(Stdio::from(lease))
++        .status()
++        .ok()
++        .and_then(|s| s.code());
++    Some(match code {
++        Some(0) => 0,
++        Some(3) => 3,
++        _ => 1,
++    })
 +}
-+fn settings(lease:&std::fs::File)->Option<Settings>{
-+    let h=helper()?;
-+    let mut out=Command::new(&h).arg("--load").stderr(Stdio::null()).output().ok()?;
-+    if out.status.code()==Some(2){
-+        let status=Command::new(&h).arg("--configure-locked").stdin(Stdio::from(lease.try_clone().ok()?)).status().ok()?;
-+        if !status.success(){return None;}
-+        out=Command::new(&h).arg("--load").stderr(Stdio::null()).output().ok()?;
++
++fn decode_loaded_settings(status_ok: bool, stdout: &[u8]) -> Option<Settings> {
++    if !status_ok {
++        return None;
 +    }
-+    if !out.status.success(){return None;}
-+    serde_json::from_slice(&out.stdout).ok()
++    serde_json::from_slice(stdout).ok()
 +}
-+pub fn prepare(launch:&mut crate::args::Launch,lease:&std::fs::File){
-+    if !is_bundle(){return;}
-+    launch.control=Default::default();
-+    launch.control_input_only=false;
-+    if let Some(home)=std::env::var_os("HOME"){
-+        launch.data_dir=Some(PathBuf::from(home).join("Library/Application Support/ApertureCut/editor"));
++
++fn settings(lease: &std::fs::File) -> Option<Settings> {
++    let h = helper()?;
++    let out = Command::new(&h)
++        .arg("--load")
++        .stderr(Stdio::null())
++        .output()
++        .ok()?;
++    if let Some(loaded) = decode_loaded_settings(out.status.success(), &out.stdout) {
++        return Some(loaded);
 +    }
-+    let Some(s)=settings(lease).filter(|s|s.local_enabled)else{return;};
-+    if s.local_bearer.len()!=64 || !s.local_bearer.bytes().all(|b|b.is_ascii_hexdigit()){
-+        log::warn!("ApertureCut: invalid MCP credential");return;
++    if out.status.code() != Some(2) {
++        log::warn!("ApertureCut: MCP settings file invalid or unsafe; opening setup");
 +    }
-+    let Ok(token)=random_token()else{return;};
-+    let Ok(listener)=std::net::TcpListener::bind(("127.0.0.1",0))else{return;};
-+    let Ok(addr)=listener.local_addr()else{return;};
-+    let port=addr.port();drop(listener);
-+    if let Ok(mut p)=PREPARED.lock(){
-+        launch.control.port=Some(port);
-+        launch.control.token=Some(token.clone());
-+        *p=Some(Prepared{port,bridge_token:token,settings:s});
++    let status = Command::new(&h)
++        .arg("--configure-locked")
++        .stdin(Stdio::from(lease.try_clone().ok()?))
++        .status()
++        .ok()?;
++    if !status.success() {
++        return None;
++    }
++    let reloaded = Command::new(&h)
++        .arg("--load")
++        .stderr(Stdio::null())
++        .output()
++        .ok()?;
++    decode_loaded_settings(reloaded.status.success(), &reloaded.stdout)
++}
++
++pub fn prepare(launch: &mut crate::args::Launch, lease: &std::fs::File) {
++    if !is_bundle() {
++        return;
++    }
++    launch.control = Default::default();
++    launch.control_input_only = false;
++    if let Some(home) = std::env::var_os("HOME") {
++        launch.data_dir =
++            Some(PathBuf::from(home).join("Library/Application Support/ApertureCut/editor"));
++    }
++    let Some(s) = settings(lease).filter(|s| s.local_enabled) else {
++        return;
++    };
++    if s.local_bearer.len() != 64 || !s.local_bearer.bytes().all(|b| b.is_ascii_hexdigit()) {
++        log::warn!("ApertureCut: invalid MCP credential");
++        return;
++    }
++    let Ok(token) = random_token() else {
++        return;
++    };
++    let Ok(listener) = std::net::TcpListener::bind(("127.0.0.1", 0)) else {
++        return;
++    };
++    let Ok(addr) = listener.local_addr() else {
++        return;
++    };
++    let port = addr.port();
++    drop(listener);
++    if let Ok(mut p) = PREPARED.lock() {
++        launch.control.port = Some(port);
++        launch.control.token = Some(token.clone());
++        *p = Some(Prepared {
++            port,
++            bridge_token: token,
++            settings: s,
++        });
 +    }
 +}
-+fn start_tunnel(stop:&CancellationToken){
-+    let Some(h)=helper()else{return;};
-+    if let Ok(mut slot)=TUNNEL.lock(){
-+        if slot.is_some()||stop.is_cancelled(){return;}
-+        match Command::new(h).arg("--tunnel-supervise").stdin(Stdio::piped())
-+            .stdout(Stdio::null()).stderr(Stdio::null()).spawn(){
-+            Ok(p)=>{*slot=Some(p);log::info!("ApertureCut: tunnel supervisor launched; registration not verified");},
-+            Err(_)=>log::warn!("ApertureCut: unable to launch tunnel supervisor"),
++
++fn start_tunnel(stop: &CancellationToken) {
++    let Some(h) = helper() else {
++        return;
++    };
++    if let Ok(mut slot) = TUNNEL.lock() {
++        if slot.is_some() || stop.is_cancelled() {
++            return;
++        }
++        match Command::new(h)
++            .arg("--tunnel-supervise")
++            .stdin(Stdio::piped())
++            .stdout(Stdio::null())
++            .stderr(Stdio::null())
++            .spawn()
++        {
++            Ok(p) => {
++                *slot = Some(p);
++                log::info!("ApertureCut: tunnel supervisor launched; registration not verified");
++            }
++            Err(_) => log::warn!("ApertureCut: unable to launch tunnel supervisor"),
 +        }
 +    }
 +}
-+pub fn start(){
-+    let Some(p)=PREPARED.lock().ok().and_then(|mut x|x.take())else{return;};
-+    let Ok(policy)=Policy::new(p.settings.access,p.settings.approved_roots)else{
-+        log::warn!("ApertureCut: invalid approved folders; gateway disabled");return;
++
++pub fn start() {
++    let Some(p) = PREPARED.lock().ok().and_then(|mut x| x.take()) else {
++        return;
 +    };
-+    let Ok(inner)=FilmcraftMcp::bridge_with_token(&format!("127.0.0.1:{}",p.port),p.bridge_token)else{return;};
-+    let Ok(ledger) = support_dir().and_then(|dir| aperture_native::receipts::Ledger::open(&dir.join("operations.jsonl"))) else {
-+        log::error!("ApertureCut: operation journal unavailable; gateway disabled"); return;
++    let Ok(policy) = Policy::new(p.settings.access, p.settings.approved_roots) else {
++        log::warn!("ApertureCut: invalid approved folders; gateway disabled");
++        return;
 +    };
-+    let handler=Gateway::with_ledger(inner,policy,ledger);
-+    let cfg=GatewayConfig{port:19790,bearer:p.settings.local_bearer};
-+    let tunnel=p.settings.tunnel_enabled;
-+    let stop=CancellationToken::new();
-+    if let Ok(mut slot)=STOP.lock(){*slot=Some(stop.clone());}else{return;}
-+    let _=std::thread::Builder::new().name("aperture-mcp".into()).spawn(move||{
-+        let Ok(rt)=tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()else{return;};
-+        let result=rt.block_on(serve_ready(handler,cfg,stop.clone(),||{
-+            log::info!("ApertureCut: Premiere MCP listening on 127.0.0.1:19790");
-+            if tunnel{start_tunnel(&stop);}
-+        }));
-+        if result.is_err(){log::warn!("ApertureCut: local gateway stopped or failed");}
-+        stop_tunnel();
-+    });
++    let Ok(inner) = FilmcraftMcp::bridge_with_token(&format!("127.0.0.1:{}", p.port), p.bridge_token)
++    else {
++        return;
++    };
++    let Ok(ledger) = support_dir()
++        .and_then(|dir| aperture_native::receipts::Ledger::open(&dir.join("operations.jsonl")))
++    else {
++        log::error!("ApertureCut: operation journal unavailable; gateway disabled");
++        return;
++    };
++    let handler = Gateway::with_ledger(inner, policy, ledger);
++    let cfg = GatewayConfig {
++        port: 19790,
++        bearer: p.settings.local_bearer,
++    };
++    let tunnel = p.settings.tunnel_enabled;
++    let stop = CancellationToken::new();
++    if let Ok(mut slot) = STOP.lock() {
++        *slot = Some(stop.clone());
++    } else {
++        return;
++    }
++    let _ = std::thread::Builder::new()
++        .name("aperture-mcp".into())
++        .spawn(move || {
++            let Ok(rt) = tokio::runtime::Builder::new_multi_thread()
++                .worker_threads(2)
++                .enable_all()
++                .build()
++            else {
++                return;
++            };
++            let result = rt.block_on(serve_ready(handler, cfg, stop.clone(), || {
++                log::info!("ApertureCut: Premiere MCP listening on 127.0.0.1:19790");
++                if tunnel {
++                    start_tunnel(&stop);
++                }
++            }));
++            if result.is_err() {
++                log::warn!("ApertureCut: local gateway stopped or failed");
++            }
++            stop_tunnel();
++        });
 +}
-+fn stop_tunnel(){
-+    if let Ok(mut slot)=TUNNEL.lock(){
-+        if let Some(mut p)=slot.take(){
-+            drop(p.stdin.take());
-+            let _=std::thread::Builder::new().name("aperture-tunnel-reap".into()).spawn(move||{let _=p.wait();});
-+        }
++
++fn stop_tunnel() {
++    if let Ok(mut slot) = TUNNEL.lock()
++        && let Some(mut p) = slot.take()
++    {
++        drop(p.stdin.take());
++        let _ = std::thread::Builder::new()
++            .name("aperture-tunnel-reap".into())
++            .spawn(move || {
++                let _ = p.wait();
++            });
 +    }
 +}
-+pub fn stop(){
-+    if let Ok(mut slot)=STOP.lock(){if let Some(s)=slot.take(){s.cancel();}}
++
++pub fn stop() {
++    if let Ok(mut slot) = STOP.lock()
++        && let Some(s) = slot.take()
++    {
++        s.cancel();
++    }
 +    stop_tunnel();
 +}
 diff --git a/apps/filmcraft/src/main.rs b/apps/filmcraft/src/main.rs
-index fda72bf82e5cab476b86a5cf2807311f9ff08f8c..14e61621d2d1f78fb1fabc9eddac70c71cae3d81 100644
+index fda72bf82e5cab476b86a5cf2807311f9ff08f8c..af718183d5c9b6f0cedc6d82f51624de5ab4cbf5 100644
 --- a/apps/filmcraft/src/main.rs
 +++ b/apps/filmcraft/src/main.rs
-@@ -198,7 +198,12 @@ fn reject_nightly_cli_overrides(nightly: bool, launch: &Launch) {
+@@ -198,7 +198,14 @@ fn reject_nightly_cli_overrides(nightly: bool, launch: &Launch) {
      }
  }
  
@@ -660,11 +832,13 @@ index fda72bf82e5cab476b86a5cf2807311f9ff08f8c..14e61621d2d1f78fb1fabc9eddac70c7
 +
  fn main() -> eframe::Result {
 +    #[cfg(target_os = "macos")]
-+    if aperture_runtime::configure_requested() { return Ok(()); }
++    if let Some(code) = aperture_runtime::configure_requested() {
++        std::process::exit(code);
++    }
      let Some(arguments) = prepare_launch() else { return Ok(()) };
      let nightly = launch_profile::current().is_nightly();
      // Windows: the update helper is a copy of this program started with `--finish-update`. A
-@@ -244,6 +249,18 @@ fn main() -> eframe::Result {
+@@ -244,6 +251,18 @@ fn main() -> eframe::Result {
          tell(&format!("filmcraft: {e}\n\n{}", args::USAGE), true);
          std::process::exit(2);
      }
@@ -683,7 +857,7 @@ index fda72bf82e5cab476b86a5cf2807311f9ff08f8c..14e61621d2d1f78fb1fabc9eddac70c7
      let data_root = launch.data_dir.clone().or_else(default_data_dir);
      let log_dir = data_root.as_ref().map(|d| d.join("Logs"));
      log::info!("{} {} ({} {})", filmcraft_ui_egui::os_window::name(), version_text(), std::env::consts::OS, std::env::consts::ARCH);
-@@ -635,6 +652,11 @@ fn app_creator(
+@@ -635,6 +654,11 @@ fn app_creator(
              app.ui.mode = filmcraft_ui_egui::state::Mode::Edit;
          }
          app.set_startup_update_check(session_notice.is_none());
@@ -695,7 +869,7 @@ index fda72bf82e5cab476b86a5cf2807311f9ff08f8c..14e61621d2d1f78fb1fabc9eddac70c7
          if let Some(health) = session_notice {
              // Updated by ArtCraft Launcher, never by the stable updater.
              app.disable_updates();
-@@ -671,6 +693,8 @@ fn app_creator(
+@@ -671,6 +695,8 @@ fn app_creator(
              // A listener that failed to bind has nothing to hold open.
              if let Some(listening) = listening {
                  app = app.with_control_listener(listening);
@@ -704,7 +878,7 @@ index fda72bf82e5cab476b86a5cf2807311f9ff08f8c..14e61621d2d1f78fb1fabc9eddac70c7
              }
              // A listener that never came up is reported where a user or agent will see it:
              // the status bar and `ui.inspect` → `control` (#3313).
-@@ -702,6 +726,8 @@ fn app_creator(
+@@ -702,6 +728,8 @@ fn app_creator(
  /// so it takes no agents this way.
  fn agents(control_port: Option<u16>, data_dir: Option<std::path::PathBuf>, ctx: &egui::Context) -> filmcraft_ui_egui::agents::Agents {
      use craft::automation::agents::{AgentLink, AgentSwitch, remove_stale_connection};
@@ -714,7 +888,7 @@ index fda72bf82e5cab476b86a5cf2807311f9ff08f8c..14e61621d2d1f78fb1fabc9eddac70c7
          return Default::default();
      }
 diff --git a/crates/automation/src/bridge.rs b/crates/automation/src/bridge.rs
-index 58c439a47594f351fd82a570c5df6c14a8f55ac0..fc830ec4bd61caab0b3c76b9513bd0d759b9b425 100644
+index 58c439a47594f351fd82a570c5df6c14a8f55ac0..5652685d251ad5e56c17eb8be7101de61b08d4a4 100644
 --- a/crates/automation/src/bridge.rs
 +++ b/crates/automation/src/bridge.rs
 @@ -57,6 +57,11 @@ impl BridgeClient {
@@ -743,7 +917,7 @@ index 58c439a47594f351fd82a570c5df6c14a8f55ac0..fc830ec4bd61caab0b3c76b9513bd0d7
 +                return Err(AutomationError::App(format!("export job {job} unavailable; outcome unknown")));
              };
              if j["finished"].as_bool() == Some(true) {
-+                crate::long_job::terminal_report(&j).map_err(AutomationError::App)?;
++                crate::long_job::terminal_delivery(&start, &j).map_err(AutomationError::App)?;
                  break (j["result"].clone(), j.get("offlineMedia").cloned());
              }
          };
@@ -846,7 +1020,7 @@ index 58c439a47594f351fd82a570c5df6c14a8f55ac0..fc830ec4bd61caab0b3c76b9513bd0d7
      /// its own, as the app does: `slow` after `slow_reply` (never when `None`), anything else at
      /// once with its command id. The ids of the requests it receives are sent to the returned channel.
 diff --git a/crates/automation/src/long_job.rs b/crates/automation/src/long_job.rs
-index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..7248919a3183dee23e2b1128fe8e0d70e7312edf 100644
+index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..4cd316cde51d14f50016665f0efdf584d062815c 100644
 --- a/crates/automation/src/long_job.rs
 +++ b/crates/automation/src/long_job.rs
 @@ -1,19 +1,37 @@
@@ -955,7 +1129,7 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..7248919a3183dee23e2b1128fe8e0d70
 +                cancel.armed = false;
 +                let offline = state.get("offlineMedia").cloned();
 +                let result = state["result"].clone();
-+                if let Err(e) = terminal_report(&state) {
++                if let Err(e) = terminal_delivery(&start, &state) {
 +                    return CallToolResult::error(vec![Content::text(e)]);
                  }
                  let mut out = start;
@@ -989,7 +1163,7 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..7248919a3183dee23e2b1128fe8e0d70
      }
  
      /// The job's `jobs.list` entry.
-@@ -116,242 +156,33 @@ impl FilmcraftMcp {
+@@ -116,242 +156,56 @@ impl FilmcraftMcp {
      }
  }
  
@@ -1023,10 +1197,19 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..7248919a3183dee23e2b1128fe8e0d70
 -    let digits = l.file_stem()?.to_str()?.strip_prefix(b.file_stem()?.to_str()?)?;
 -    if digits.is_empty() || !digits.bytes().all(|c| c.is_ascii_digit()) {
 -        return None;
--    }
++/// Compare the editor's resolved path (e.g. the first numbered still), not a raw
++/// request path. The writer already verified the file; do not stat it during replay.
++pub(crate) fn terminal_delivery(start: &Value, state: &Value) -> Result<(), String> {
++    terminal_report(state)?;
++    if let Some(path) = start.get("path")
++        && path != &state["result"]["path"]
++    {
++        return Err("export report does not match the announced destination; inspect outputs before retrying".into());
+     }
 -    Some((digits.len(), digits.parse().ok()?))
--}
--
++    Ok(())
+ }
+ 
 -/// Delete what an interrupted export wrote, and nothing else: the output file itself (a movie or
 -/// an audio file; an image sequence numbers every still, so a file under its base name is not
 -/// its own), the stills of an image sequence (only the names it numbers them with: the same
@@ -1046,12 +1229,7 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..7248919a3183dee23e2b1128fe8e0d70
 -        if is_export_output(name, out) && e.metadata().is_ok_and(|m| m.is_file() && m.modified().is_ok_and(|t| t >= since)) {
 -            let _ = std::fs::remove_file(e.path());
 -        }
-+/// A terminal success must carry the engine's actual export report.
-+pub(crate) fn terminal_report(state: &Value) -> Result<(), String> {
-+    let result = &state["result"];
-+    if let Some(e) = result.get("error").and_then(Value::as_str) {
-+        return Err(format!("export failed: {e}"));
-     }
+-    }
 -}
 -
 -/// Whether `name`, a file in the output's folder, is one the export of `out` writes.
@@ -1063,13 +1241,18 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..7248919a3183dee23e2b1128fe8e0d70
 -    let ext = p.extension().and_then(OsStr::to_str).unwrap_or_default();
 -    if name == file {
 -        return out.stills.is_none() && !is_sequence_extension(ext);
-+    if state["finished"] != true || state["succeeded"] != true || !result["path"].as_str().is_some_and(|p| !p.is_empty()) {
-+        return Err("export has no terminal report; outcome unknown".into());
++/// A terminal success must carry the engine's actual export report.
++pub(crate) fn terminal_report(state: &Value) -> Result<(), String> {
++    let result = &state["result"];
++    if let Some(e) = result.get("error").and_then(Value::as_str) {
++        return Err(format!("export failed: {e}"));
      }
 -    let Some(rest) = name.strip_prefix(stem) else { return false };
 -    if let Some(sidecar) = rest.strip_prefix('.') {
 -        return sidecar.eq_ignore_ascii_case("srt") || sidecar.eq_ignore_ascii_case("vtt");
--    }
++    if state["finished"] != true || state["succeeded"] != true || !result["path"].as_str().is_some_and(|p| !p.is_empty()) {
++        return Err("export has no terminal report; outcome unknown".into());
+     }
 -    // a still: an index it wrote, with exactly its digits, then the output's own extension (an
 -    // export to `a1.jpeg` writes `a1000.jpeg`, which is not a still of a short export to `a.jpeg`)
 -    let Some((width, last)) = out.stills else { return false };
@@ -1095,7 +1278,7 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..7248919a3183dee23e2b1128fe8e0d70
 -        Output { path: dir.join(name).to_string_lossy().to_string(), stills }
 -    }
 -
--    #[test]
+     #[test]
 -    fn only_the_exports_own_files_are_removed() {
 -        let dir = std::env::temp_dir().join(format!("fc-remove-partial-{}", std::process::id()));
 -        let _ = std::fs::remove_dir_all(&dir);
@@ -1117,9 +1300,13 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..7248919a3183dee23e2b1128fe8e0d70
 -            assert!(dir.join(f).exists(), "{f} must not be removed");
 -        }
 -        let _ = std::fs::remove_dir_all(&dir);
--    }
--
--    #[test]
++    fn missing_report_never_means_success() {
++        assert!(terminal_report(&Value::Null).is_err());
++        assert!(terminal_report(&json!({})).is_err());
++        assert!(terminal_report(&json!({"finished":true,"succeeded":true,"result":{"path":""}})).is_err());
+     }
+ 
+     #[test]
 -    fn numbered_files_beside_a_movie_are_kept() {
 -        let dir = std::env::temp_dir().join(format!("fc-remove-partial-movie-{}", std::process::id()));
 -        let _ = std::fs::remove_dir_all(&dir);
@@ -1141,7 +1328,7 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..7248919a3183dee23e2b1128fe8e0d70
 -        let _ = std::fs::remove_dir_all(&dir);
 -    }
 -
-     #[test]
+-    #[test]
 -    fn stills_have_the_digits_and_the_range_the_export_wrote() {
 -        let dir = std::env::temp_dir().join(format!("fc-remove-partial-digits-{}", std::process::id()));
 -        let _ = std::fs::remove_dir_all(&dir);
@@ -1227,10 +1414,14 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..7248919a3183dee23e2b1128fe8e0d70
 -            assert!(dir.join(f).exists(), "{f} must not be removed");
 -        }
 -        let _ = std::fs::remove_dir_all(&dir);
-+    fn missing_report_never_means_success() {
-+        assert!(terminal_report(&Value::Null).is_err());
-+        assert!(terminal_report(&json!({})).is_err());
-+        assert!(terminal_report(&json!({"finished":true,"succeeded":true,"result":{"path":""}})).is_err());
++    fn aperture_delivery_must_match_the_resolved_start_path() {
++        let start = json!({"path":"shot000.png","basePath":"shot.png","lastPath":"shot002.png"});
++        let mut state = json!({"finished":true,"succeeded":true,"result":{"path":"shot000.png"}});
++        assert!(terminal_delivery(&start, &state).is_ok());
++        state["result"]["path"] = json!("other.png");
++        assert!(terminal_delivery(&start, &state).is_err());
++        state["result"] = json!({"error":"destination unavailable"});
++        assert!(terminal_delivery(&start, &state).is_err());
      }
  
      #[test]
@@ -1249,7 +1440,7 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..7248919a3183dee23e2b1128fe8e0d70
      }
  }
 diff --git a/crates/automation/src/server.rs b/crates/automation/src/server.rs
-index 81d6fafee065bcd5380fa2efd81ee7abaed925c7..b17620511e590ade78a8931c16f7141c6be7e2c9 100644
+index 81d6fafee065bcd5380fa2efd81ee7abaed925c7..09beb66541d0c52626ac825f0586f4638017c871 100644
 --- a/crates/automation/src/server.rs
 +++ b/crates/automation/src/server.rs
 @@ -44,12 +44,11 @@ fn join_error(e: tokio::task::JoinError) -> AutomationError {
@@ -1320,15 +1511,15 @@ index 81d6fafee065bcd5380fa2efd81ee7abaed925c7..b17620511e590ade78a8931c16f7141c
 -                };
 -                if let Err(e) = self.run_on(&on, "playhead.set", json!({"seconds": sec})).await {
 -                    return Ok(fail(e));
+-                }
+-                let shot = self.screenshot(&b.clone(), Some("Program".into()), max).await;
+-                if let Some(t) = before.get("playhead").and_then(Value::as_i64) {
+-                    let _ = self.run_on(&on, "playhead.set", json!({"time": t})).await;
 +                if let Some(seconds) = p.seconds {
 +                    self.capture(&b, "engine.renderFrame", json!({"seconds":seconds, "maxSide":max}), max).await
 +                } else {
 +                    self.screenshot(&b, Some("Program".into()), max).await
                  }
--                let shot = self.screenshot(&b.clone(), Some("Program".into()), max).await;
--                if let Some(t) = before.get("playhead").and_then(Value::as_i64) {
--                    let _ = self.run_on(&on, "playhead.set", json!({"time": t})).await;
--                }
 -                // only when it changed: selecting also leaves trim mode
 -                let now = self.run_on(&on, "sequence.inspect", json!({})).await.ok();
 -                if let Some(sel) = before.get("selection").filter(|v| v.is_array())
@@ -1360,7 +1551,7 @@ index 81d6fafee065bcd5380fa2efd81ee7abaed925c7..b17620511e590ade78a8931c16f7141c
              return Ok(fail(e));
          }
          let bytes = match tokio::fs::read(&path).await {
-@@ -701,6 +688,73 @@ impl ServerHandler for FilmcraftMcp {
+@@ -701,6 +688,77 @@ impl ServerHandler for FilmcraftMcp {
          request: rmcp::model::CallToolRequestParams,
          context: rmcp::service::RequestContext<rmcp::RoleServer>,
      ) -> Result<rmcp::model::CallToolResponse, McpError> {
@@ -1426,7 +1617,11 @@ index 81d6fafee065bcd5380fa2efd81ee7abaed925c7..b17620511e590ade78a8931c16f7141c
 +                _ => return Ok(fail("unsupported atomic tool").into()),
 +            };
 +            let reply = match self.app().await {
-+                Ok(b) => wrap(b.call("engine.apertureExecute",call).await)?,
++                Ok(b) => match b.call("engine.apertureExecute", call).await {
++                    // Preserve structured partial results as JSON on the MCP error channel.
++                    Err(AutomationError::App(body)) if body.starts_with('{') => fail(body),
++                    reply => wrap(reply)?,
++                },
 +                Err(e) => fail(e),
 +            };
 +            return Ok(reply.into());
@@ -1435,7 +1630,7 @@ index 81d6fafee065bcd5380fa2efd81ee7abaed925c7..b17620511e590ade78a8931c16f7141c
              return Err(McpError::invalid_params(m, None));
          }
 diff --git a/crates/automation/src/server/tests.rs b/crates/automation/src/server/tests.rs
-index 7f34a4024b29baac10c1f3512426e0204899edc3..2c3ca8c0b14939430f8a6ec297f44af79e684e2d 100644
+index 7f34a4024b29baac10c1f3512426e0204899edc3..6f447d937ab62cd769cd961ad47757120790c062 100644
 --- a/crates/automation/src/server/tests.rs
 +++ b/crates/automation/src/server/tests.rs
 @@ -47,11 +47,13 @@ struct Client {
@@ -1529,6 +1724,53 @@ index 7f34a4024b29baac10c1f3512426e0204899edc3..2c3ca8c0b14939430f8a6ec297f44af7
                              let img = image::RgbaImage::from_pixel(1, 1, image::Rgba([shade, 0, 0, 255]));
                              img.save(req["params"]["path"].as_str().unwrap()).unwrap();
                              Value::Null
+@@ -592,3 +623,46 @@ async fn agent_folders_names_the_saved_folders_and_that_they_are_not_enforced()
+     assert_eq!(v["write_folder"], json!(dir.path().join("Agents").to_string_lossy()), "an empty setting is the default agent folder");
+     assert_eq!(v["confined"], json!(false));
+ }
++
++#[tokio::test]
++async fn aperture_partial_import_preserves_structured_error_over_mcp() {
++    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
++    let params = json!({"paths":["/one.wav","/two.wav"],"apertureExplicitFilesOnly":true});
++    let step = json!({"id":"file.import","params":params});
++    let partial = json!({"items":[1],"partial":true,"importedInputs":1,
++        "failedInputs":[{"index":1,"path":"/two.wav"}],"errors":["bad input"]});
++    for (tool, args) in [("media_import", params.clone()), ("command_run", step.clone()), ("command_batch", json!({"steps":[step],"stop_on_error":false}))] {
++        let batch = tool == "command_batch";
++        let body = if batch { json!({"completed":0,"failed":1,"results":[{"ok":false,"error":"partial import","result":partial}]}) } else { partial.clone() };
++        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
++        let addr = listener.local_addr().unwrap();
++        let error = body.to_string();
++        let expected = params.clone();
++        let peer = tokio::spawn(async move {
++            let (stream, _) = listener.accept().await.unwrap();
++            let (r, mut w) = stream.into_split();
++            let mut lines = BufReader::new(r).lines();
++            let auth: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
++            w.write_all(format!("{}\n", json!({"id":auth["id"],"ok":true})).as_bytes()).await.unwrap();
++            let req: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
++            assert_eq!(req["method"], "engine.apertureExecute");
++            let p = &req["params"];
++            if batch {
++                assert_eq!(p["steps"][0]["id"], "file.import");
++                assert_eq!(p["steps"][0]["params"], expected);
++                assert_eq!(p["stopOnError"], false);
++            } else {
++                assert_eq!(p["command"], "file.import");
++                assert_eq!(p["params"], expected);
++            }
++            w.write_all(format!("{}\n", json!({"id":req["id"],"ok":false,"error":error})).as_bytes()).await.unwrap();
++        });
++        let mut client = Client::with_server(FilmcraftMcp::bridge_with_token(&addr.to_string(), "test".into()).unwrap());
++        client.init().await;
++        let reply = client.call(1, "aperture_internal_execute", json!({"tool":tool,"expected":{},"arguments":args})).await;
++        peer.await.unwrap();
++        let result = &reply["result"];
++        assert_eq!(result["isError"], true, "{reply}");
++        assert_eq!(serde_json::from_str::<Value>(result["content"][0]["text"].as_str().unwrap()).unwrap(), body);
++    }
++}
 diff --git a/crates/engine/src/aperture_export.rs b/crates/engine/src/aperture_export.rs
 new file mode 100644
 index 0000000000000000000000000000000000000000..85aea03083f330ef2ab1c3654dbb6f8b171f2bfb
@@ -1616,21 +1858,119 @@ index 0000000000000000000000000000000000000000..85aea03083f330ef2ab1c3654dbb6f8b
 +    }
 +}
 diff --git a/crates/engine/src/commands.rs b/crates/engine/src/commands.rs
-index db30fcfd2df61dc8aede7cf84bb6ed1f6368f9ad..805290fa53abaac79fceb44745a537bd60f53785 100644
+index db30fcfd2df61dc8aede7cf84bb6ed1f6368f9ad..c27048f5d4180f9f8db9df76fc8d2ca088b94a30 100644
 --- a/crates/engine/src/commands.rs
 +++ b/crates/engine/src/commands.rs
-@@ -1179,8 +1179,9 @@ fn import_paths(
+@@ -1179,9 +1179,18 @@ fn import_paths(
      let mut preset_names = Vec::new();
      // Image Sequence: each path is the first frame of a numbered still sequence. With
      // Settings ▸ Media ▸ Import image sequences on, a single numbered still is detected.
 -    let as_sequence = p.get("imageSequence").and_then(Value::as_bool).unwrap_or(false);
 -    let detect = !as_sequence && s.prefs.media.import_image_sequences && paths.len() == 1;
+-    for path in paths {
 +    let explicit_only = p.get("apertureExplicitFilesOnly").and_then(Value::as_bool).unwrap_or(false);
 +    let as_sequence = !explicit_only && p.get("imageSequence").and_then(Value::as_bool).unwrap_or(false);
 +    let detect = !explicit_only && !as_sequence && s.prefs.media.import_image_sequences && paths.len() == 1;
-     for path in paths {
++    // Keep the legacy errors array for the UI, but classify rejected inputs at
++    // their source, before optional ingest/transcription can add warnings.
++    let requested = paths.len();
++    let mut failed_inputs = Vec::new();
++    for (index, path) in paths.into_iter().enumerate() {
++        let mut reject = |message: String| {
++            failed_inputs.push(json!({"index": index, "path": path}));
++            errors.push(message);
++        };
          // A project file merges natively, even when the Media Browser asks for image sequences.
          if crate::project_import::is_project_file(&path) {
+             match crate::project_import::import(s, &path, bin) {
+@@ -1189,7 +1198,7 @@ fn import_paths(
+                     sequences.extend(r["sequences"].as_array().cloned().unwrap_or_default());
+                     reports.push(r);
+                 }
+-                Err(e) => errors.push(e.to_string()),
++                Err(e) => reject(e.to_string()),
+             }
+             continue;
+         }
+@@ -1201,7 +1210,7 @@ fn import_paths(
+                     ids.push(id.0);
+                     image_sequences.push(json!({"item": id.0, "frames": frames, "missing": missing}));
+                 }
+-                Err(e) => errors.push(format!("{path}: {e}")),
++                Err(e) => reject(format!("{path}: {e}")),
+             }
+             continue;
+         }
+@@ -1211,13 +1220,13 @@ fn import_paths(
+         match read {
+             Ok(_) if streamed => match import_streamed(s, &path, bin) {
+                 Ok(id) => ids.push(id.0),
+-                Err(e) => errors.push(format!("{path}: {e}")),
++                Err(e) => reject(format!("{path}: {e}")),
+             },
+             Ok(b) => {
+                 if let Some(fmt) = crate::captions::detect(&path, &b) {
+                     match crate::captions::import(s, &path, &b, fmt, None, None) {
+                         Ok(r) => reports.push(r),
+-                        Err(e) => errors.push(format!("{path}: {e}")),
++                        Err(e) => reject(format!("{path}: {e}")),
+                     }
+                 } else if let Some(fmt) = crate::interchange::detect(&path, &b) {
+                     match crate::interchange::import(s, &path, &b, fmt, bin) {
+@@ -1225,7 +1234,7 @@ fn import_paths(
+                             sequences.extend(r["sequences"].as_array().cloned().unwrap_or_default());
+                             reports.push(r);
+                         }
+-                        Err(e) => errors.push(format!("{path}: {e}")),
++                        Err(e) => reject(format!("{path}: {e}")),
+                     }
+                 } else if crate::presets::is_preset_file(std::path::Path::new(&path), &b) {
+                     match s.execute("presets.import", json!({"path": path})) {
+@@ -1235,16 +1244,16 @@ fn import_paths(
+                             }
+                             reports.push(r);
+                         }
+-                        Err(e) => errors.push(format!("{path}: {e}")),
++                        Err(e) => reject(format!("{path}: {e}")),
+                     }
+                 } else {
+                     match import_bytes(s, &path, b.into(), bin) {
+                         Ok(id) => ids.push(id.0),
+-                        Err(e) => errors.push(format!("{path}: {e}")),
++                        Err(e) => reject(format!("{path}: {e}")),
+                     }
+                 }
+             }
+-            Err(e) => errors.push(format!("{path}: {e}")),
++            Err(e) => reject(format!("{path}: {e}")),
+         }
+     }
+     if ids.is_empty() && sequences.is_empty() && reports.is_empty() && !errors.is_empty() {
+@@ -1280,6 +1289,14 @@ fn import_paths(
+     } else {
+         json!({"items": ids, "sequences": sequences, "documents": reports, "errors": errors})
+     };
++    if !failed_inputs.is_empty() {
++        out["partial"] = json!(true);
++        out["importedInputs"] = json!(requested - failed_inputs.len());
++        out["failedInputs"] = json!(failed_inputs);
++    }
++    if errors.len() > failed_inputs.len() {
++        out["warnings"] = json!(&errors[failed_inputs.len()..]);
++    }
+     if !image_sequences.is_empty() {
+         out["imageSequences"] = json!(image_sequences);
+     }
+@@ -2002,6 +2019,9 @@ fn build() -> Vec<CommandSpec> {
+             }
+         ),
+         cmd!("file.import", "Import…", ["File"], Some("Cmd+I"), FILE_IMPORT_ARGS, always, |s, p| {
++            if p.get("paths").and_then(Value::as_array).is_some_and(|a| a.iter().any(|v| !v.is_string())) {
++                return Err(bad("file.import", "all paths must be strings"));
++            }
+             let bin = u64_p(p, "bin").map(filmcraft_project::BinId);
+             let paths: Vec<String> = match p.get("paths").and_then(Value::as_array) {
+                 Some(a) => a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect(),
 diff --git a/crates/engine/src/export_tests.rs b/crates/engine/src/export_tests.rs
 index ffa5c82d57d9f77f0085884828faa4407132112b..2bf1a0dbc4bb1bde385bbc3c69e6e36d56205e76 100644
 --- a/crates/engine/src/export_tests.rs
@@ -1680,31 +2020,57 @@ index ffa5c82d57d9f77f0085884828faa4407132112b..2bf1a0dbc4bb1bde385bbc3c69e6e36d
 +    assert!(s.execute("file.exportMedia",cmd(dotted.to_string_lossy().into_owned(),"wav")).is_err());
 +}
 diff --git a/crates/engine/src/export_tools.rs b/crates/engine/src/export_tools.rs
-index 173a507a8377fdad6647abc4879129f7b6fb12ff..6a0f7041e7b07504aa5e4d50efb2a66b955d6d44 100644
+index 173a507a8377fdad6647abc4879129f7b6fb12ff..3d4e09e902cb99837bde1d49edfd2ad6de18c2a5 100644
 --- a/crates/engine/src/export_tools.rs
 +++ b/crates/engine/src/export_tools.rs
-@@ -534,12 +534,53 @@ fn write_sidecar(s: &Session, project: &Project, seq: ItemId, settings: &ExportS
+@@ -503,13 +503,19 @@ fn output_path(s: &Session, p: &Value, seq: ItemId, settings: &ExportSettings, s
+     }
+ }
+ 
++#[derive(Default)]
++struct CaptionOutput {
++    report: Option<Value>,
++    delivery: Option<(String, filmcraft_export::Delivery)>,
++}
++
+ /// Write the caption sidecar (`settings.caption_sidecar`) next to `path` for `range` of `seq`.
+ /// Returns what `captions.export` reports for the file: `path`, `format`, `captions` and `warnings`
+ /// (what the format could not hold as it is).
+-fn write_sidecar(s: &Session, project: &Project, seq: ItemId, settings: &ExportSettings) -> Result<Option<Value>> {
+-    let Some(kind) = settings.caption_sidecar.as_deref() else { return Ok(None) };
++fn write_sidecar(s: &Session, project: &Project, seq: ItemId, settings: &ExportSettings) -> Result<CaptionOutput> {
++    let Some(kind) = settings.caption_sidecar.as_deref() else { return Ok(CaptionOutput::default()) };
+     let q = project.sequence(seq).ok_or(EngineError::NoSequence)?;
+-    let Some(track) = q.caption_tracks.first() else { return Ok(None) };
++    let Some(track) = q.caption_tracks.first() else { return Ok(CaptionOutput::default()) };
+     let format = filmcraft_captions::Format::from_name(kind).ok_or_else(|| bad("export", format!("caption sidecar `{kind}`: srt | vtt")))?;
+     let range = filmcraft_export::export_range(project, seq, settings).map_err(|e| EngineError::Other(e.to_string()))?;
+     // SCC and MCC carry the master's time codes: their cues keep their sequence times and count from
+@@ -534,10 +540,53 @@ fn write_sidecar(s: &Session, project: &Project, seq: ItemId, settings: &ExportS
      );
      let warnings = filmcraft_captions::charset_warnings(&doc, format, opts);
      let bytes = filmcraft_captions::write(&doc, format, opts);
 -    let ext = if format == filmcraft_captions::Format::WebVtt { "vtt" } else { kind };
 -    let path = format!("{}.{ext}", settings.path.rsplit_once('.').map_or(settings.path.as_str(), |x| x.0));
 -    s.services.write_file(&path, &bytes).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
+-    Ok(Some(json!({"path": path, "format": format.name(), "captions": doc.cues.len(), "warnings": warnings})))
 +    let ext = format.extension();
 +    // Derive the extension from the file name, never a dot in a parent directory.
 +    if ext.is_empty() || !ext.bytes().all(|b| b.is_ascii_alphanumeric()) {
 +        return Err(bad("export", "invalid sidecar extension"));
 +    }
 +    let path = Path::new(&settings.path).with_extension(ext).to_string_lossy().into_owned();
-+    if settings.no_overwrite {
-+        filmcraft_export::write_new_file(&path, &bytes)
-+            .map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
++    let io = |e| EngineError::Other(format!("{path}: {e}"));
++    let proof = if settings.no_overwrite {
++        Some(filmcraft_export::write_new_file_verified(&path, &bytes).map_err(io)?)
 +    } else {
-+        s.services.write_file(&path, &bytes).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
-+    }
-     Ok(Some(json!({"path": path, "format": format.name(), "captions": doc.cues.len(), "warnings": warnings})))
- }
- 
++        s.services.write_file(&path, &bytes).map_err(io)?;
++        if s.services.export_in_memory() { None } else { Some(filmcraft_export::Delivery::published_sidecar(&path, &bytes).map_err(io)?) }
++    };
++    let report = json!({"path": path, "format": format.name(), "captions": doc.cues.len(), "warnings": warnings});
++    Ok(CaptionOutput { report: Some(report), delivery: proof.map(|proof| (path, proof)) })
++}
++
 +/// Reject known multi-file collisions before writing anything. Exclusive
 +/// creation at each writer remains necessary for races after this preflight.
 +fn guarded_output_preflight(project: &Project, seq: ItemId, settings: &ExportSettings) -> Result<()> {
@@ -1735,20 +2101,78 @@ index 173a507a8377fdad6647abc4879129f7b6fb12ff..6a0f7041e7b07504aa5e4d50efb2a66b
 +        check(&path)?;
 +    }
 +    Ok(())
-+}
-+
+ }
+ 
  /// Run an export of `seq` in `project` as a background job (or now, with `wait`); returns the job id
- /// and the caption sidecar it wrote first, as [`write_sidecar`] reports it.
- pub fn spawn_export(
-@@ -562,6 +603,7 @@ pub fn spawn_export(
+@@ -562,7 +611,8 @@ pub fn spawn_export(
      if let Some(dir) = Path::new(&settings.path).parent().filter(|d| !d.as_os_str().is_empty() && !s.services.export_in_memory()) {
          let _ = std::fs::create_dir_all(dir);
      }
+-    let sidecar = write_sidecar(s, &project, seq, &settings)?;
 +    if settings.no_overwrite { guarded_output_preflight(&project,seq,&settings)?; }
-     let sidecar = write_sidecar(s, &project, seq, &settings)?;
++    let CaptionOutput { report: sidecar, delivery } = write_sidecar(s, &project, seq, &settings)?;
      let id = s.next_job_id();
      let job = crate::Job::new(id, label, kind);
-@@ -669,6 +711,18 @@ pub fn export_media(s: &mut Session, p: &Value) -> Result<Value> {
+     // Export always renders full-resolution media, whatever the proxy toggle says, from its own
+@@ -580,7 +630,13 @@ pub fn spawn_export(
+     }
+     let run = move || {
+         let r = filmcraft_export::on_own_threads(settings.max_threads, || filmcraft_export::export(&project, seq, &settings, &provider, &prog))
+-            .map_err(|e| e.to_string());
++            .map_err(|e| e.to_string())
++            .and_then(|report| {
++                if let Some((path, proof)) = delivery {
++                    proof.verify(&path).map_err(|e| e.to_string())?;
++                }
++                Ok(report)
++            });
+         *offline.lock().unwrap_or_else(|x| x.into_inner()) = provider.offline_used();
+         if let Err(e) = &r {
+             *prog.error.lock().unwrap_or_else(|x| x.into_inner()) = Some(e.clone());
+@@ -589,15 +645,38 @@ pub fn spawn_export(
+         *res.lock().unwrap_or_else(|x| x.into_inner()) = Some(r);
+     };
+     let run = crate::export_tools::guard_job(job.progress.clone(), job.result.clone(), run);
+-    s.jobs.push(job);
+-    if wait || cfg!(target_arch = "wasm32") {
++    let started = if wait || cfg!(target_arch = "wasm32") {
+         run();
++        Ok(())
+     } else {
+-        std::thread::Builder::new().name("filmcraft-export".into()).spawn(run).map_err(|e| EngineError::Other(e.to_string()))?;
+-    }
++        std::thread::Builder::new().name("filmcraft-export".into()).spawn(run).map(|_| ())
++    };
++    register_export(s, job, started)?;
+     Ok((id, sidecar))
+ }
+ 
++// Never advertise a pending job without a worker to publish its terminal state.
++fn register_export(s: &mut Session, job: crate::Job, started: std::io::Result<()>) -> Result<()> {
++    if let Err(e) = started {
++        s.export_offline.remove(&job.id);
++        return Err(EngineError::Other(format!("could not start export: {e}; inspect any sidecar already written")));
++    }
++    s.jobs.push(job);
++    Ok(())
++}
++
++#[cfg(test)]
++#[test]
++fn aperture_guarded_export_worker_start_failure_leaves_no_phantom_job() {
++    let mut s = Session::default();
++    let id = s.next_job_id();
++    let job = crate::Job::new(id, "synthetic".into(), crate::JobKind::Export);
++    s.export_offline.entry(id).or_default();
++    assert!(register_export(&mut s, job, Err(std::io::Error::other("synthetic spawn failure"))).is_err());
++    assert!(!s.jobs.iter().any(|job| job.id == id));
++    assert!(!s.export_offline.contains_key(&id));
++}
++
+ /// Last-resort guard for a background job body (export, previews, proxies, …): a panic marks the
+ /// job failed with an error instead of killing its thread and leaving the job "running" forever.
+ /// The panic hook has already logged where it happened.
+@@ -669,6 +748,18 @@ pub fn export_media(s: &mut Session, p: &Value) -> Result<Value> {
      let (range, warnings) = range_with_warnings(s, &project, seq, p.get("range"), p, cmd)?;
      settings.range = range;
      settings.path = output_path(s, p, seq, &settings, None);
@@ -1767,7 +2191,7 @@ index 173a507a8377fdad6647abc4879129f7b6fb12ff..6a0f7041e7b07504aa5e4d50efb2a66b
      let wait = bool_p(p, "wait").unwrap_or(false);
      let path = settings.path.clone();
      let files = sequence_files(&project, seq, &settings);
-@@ -687,11 +741,16 @@ pub fn export_media(s: &mut Session, p: &Value) -> Result<Value> {
+@@ -687,11 +778,16 @@ pub fn export_media(s: &mut Session, p: &Value) -> Result<Value> {
          out["poll"] = json!("jobs.list");
          out["cancel"] = json!("jobs.cancel");
      }
@@ -1852,6 +2276,21 @@ index e2b6107d2e0cf724756aa47ea23c495933fcf488..e91f8503d2aab45a8502535a84c9027f
      /// Run a command by id.
      pub fn execute(&mut self, id: &str, params: Value) -> Result<Value> {
          let spec = commands::find(id).ok_or_else(|| EngineError::UnknownCommand(id.to_string()))?;
+diff --git a/crates/export/Cargo.toml b/crates/export/Cargo.toml
+index 60425b55256e224de65a85b0538faa88bdb05c88..64dd96231fdd4d8509f9ebfb933a67da62c0a1ff 100644
+--- a/crates/export/Cargo.toml
++++ b/crates/export/Cargo.toml
+@@ -38,6 +38,10 @@ log = { workspace = true }
+ web-time = "1"
+ image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "tiff", "bmp"] }
+ 
++[target.'cfg(windows)'.dependencies]
++# Same version already locked by walkdir; no Win32 FFI in this crate.
++winapi-util = "0.1.11"
++
+ [dev-dependencies]
+ flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+ filmcraft-testkit = { workspace = true }
 diff --git a/crates/export/src/format.rs b/crates/export/src/format.rs
 index 2e43d0934944201c3b3dd0efc294a88894e4b382..a956600797b2d9abb5941aab117c2bb1ad443d4e 100644
 --- a/crates/export/src/format.rs
@@ -1892,26 +2331,56 @@ index 2e43d0934944201c3b3dd0efc294a88894e4b382..a956600797b2d9abb5941aab117c2bb1
              validate_range(range)?;
          }
 diff --git a/crates/export/src/lib.rs b/crates/export/src/lib.rs
-index db12ac73a87f8d30893452edb2bacc5f4e0e1394..477616bd2450687f7713484121d264d3bedaf8e4 100644
+index db12ac73a87f8d30893452edb2bacc5f4e0e1394..8e912fb05f207fb21b19b194ed0115ee2d9e3a4b 100644
 --- a/crates/export/src/lib.rs
 +++ b/crates/export/src/lib.rs
-@@ -65,6 +65,7 @@ pub use encoders::{apv_profile, dnx_profile, prores_profile};
+@@ -64,7 +64,7 @@ use encoders::{aac_factory, h264_factory};
+ pub use encoders::{apv_profile, dnx_profile, prores_profile};
  pub use format::{ColorSignal, DEFAULT_CRF, ExportSettings, Format, H264Pass};
  use output::Out;
- pub use output::{OutputSink, path_is_file};
-+pub use output::write_new_file;
+-pub use output::{OutputSink, path_is_file};
++pub use output::{Delivery, OutputSink, path_is_file, write_new_file, write_new_file_verified};
  #[cfg(test)]
  pub(crate) use registry::reset_frame_renderers_for_tests;
  pub use registry::{
+diff --git a/crates/export/src/mxf_out.rs b/crates/export/src/mxf_out.rs
+index a046f987ee7612bd8bc07a8371d640ff7acd3960..d12f1b5368086da869effaacbd1a02facb5ced38 100644
+--- a/crates/export/src/mxf_out.rs
++++ b/crates/export/src/mxf_out.rs
+@@ -210,11 +210,22 @@ impl MxfMux {
+ 
+     /// Finish every file; returns (total bytes, extra files written besides `settings.path`).
+     pub fn finish(self, settings: &ExportSettings) -> Result<(u64, Vec<String>)> {
+-        let mut total = self.video.finish().map_err(io)?.finish_path(settings, &settings.path)?;
++        let primary = self.video.finish().map_err(io)?.finish_path(settings, &settings.path)?;
++        let mut total = primary.bytes;
+         let mut extra = Vec::new();
++        let mut proofs = Vec::new();
+         for (path, w) in self.audio {
+-            total += w.finish().map_err(io)?.finish_path(settings, &path)?;
++            let delivery = w.finish().map_err(io)?.finish_path(settings, &path)?;
++            total += delivery.bytes;
+             extra.push(path);
++            proofs.push(delivery);
++        }
++        // The first member may have moved while we were finalizing a later track.
++        if !extra.is_empty() {
++            primary.verify(&settings.path).map_err(io)?;
++            for (path, delivery) in extra.iter().zip(proofs) {
++                delivery.verify(path).map_err(io)?;
++            }
+         }
+         Ok((total, extra))
+     }
 diff --git a/crates/export/src/output.rs b/crates/export/src/output.rs
-index 56510237e90d041205ca9c9fa1ab57f077993770..dc245c7b27ffbe077eb5d55f1d851a55bc40eba7 100644
+index 56510237e90d041205ca9c9fa1ab57f077993770..ced50b23a82131145d83d4f55b258f574c5b01cb 100644
 --- a/crates/export/src/output.rs
 +++ b/crates/export/src/output.rs
 @@ -25,6 +25,7 @@ pub(crate) enum Out {
  
  impl Out {
      pub(crate) fn create(settings: &ExportSettings) -> Result<Out> {
-+    settings.validate_output_policy()?;
++        settings.validate_output_policy()?;
          if let Some(file) = &settings.output_file {
              let file = file.try_clone().map_err(|e| ExportError::Io(e.to_string()))?;
              return Ok(Out::File(std::io::BufWriter::new(file)));
@@ -1919,11 +2388,11 @@ index 56510237e90d041205ca9c9fa1ab57f077993770..dc245c7b27ffbe077eb5d55f1d851a55
  
      /// An output file at `path` (OP-Atom exports write several).
      pub(crate) fn create_path(settings: &ExportSettings, path: &str) -> Result<Out> {
-+    settings.validate_output_policy()?;
++        settings.validate_output_policy()?;
          if settings.sink.is_some() {
              return Ok(Out::Mem(std::io::Cursor::new(Vec::new())));
          }
-@@ -43,13 +45,14 @@ impl Out {
+@@ -43,75 +45,176 @@ impl Out {
              let file = file.try_clone().map_err(|e| ExportError::Io(e.to_string()))?;
              return Ok(Out::File(std::io::BufWriter::new(file)));
          }
@@ -1945,37 +2414,210 @@ index 56510237e90d041205ca9c9fa1ab57f077993770..dc245c7b27ffbe077eb5d55f1d851a55
          Ok(Out::File(std::io::BufWriter::new(f)))
      }
  
-@@ -91,6 +94,7 @@ pub fn path_is_file(path: &str, file: &std::fs::File) -> bool {
- 
- /// Write one finished output file (to the sink when there is one); returns its size.
- pub(crate) fn write_output(settings: &ExportSettings, path: &str, data: Vec<u8>) -> Result<u64> {
-+    settings.validate_output_policy()?;
-     let n = data.len() as u64;
-     match (&settings.sink, &settings.output_file) {
-         (Some(sink), _) => (sink.0)(path, data),
-@@ -108,12 +112,21 @@ pub(crate) fn write_output(settings: &ExportSettings, path: &str, data: Vec<u8>)
-                 Err(std::io::Error::other(format!("{path} was replaced while the export was written; the export was not saved there")))
-             }
-         })(),
-+        (None, _) if settings.no_overwrite => write_new_file(path, &data),
-         (None, _) => std::fs::write(path, &data),
+-    /// Flush (and hand in-memory output to the sink); returns the file size.
++    /// Measure the writer, not an unrelated file that happens to be at its path.
+     pub(crate) fn finish(self, settings: &ExportSettings) -> Result<u64> {
+-        self.finish_path(settings, &settings.path)
++        Ok(self.finish_path(settings, &settings.path)?.bytes)
      }
-     .map_err(|e| ExportError::Io(e.to_string()))?;
-     Ok(n)
+ 
+-    pub(crate) fn finish_path(self, settings: &ExportSettings, path: &str) -> Result<u64> {
++    pub(crate) fn finish_path(self, settings: &ExportSettings, path: &str) -> Result<Delivery> {
+         match self {
+             Out::File(mut w) => {
+-                w.flush().map_err(|e| ExportError::Io(e.to_string()))?;
+-                Ok(std::fs::metadata(path).map(|m| m.len()).unwrap_or(0))
++                w.flush().map_err(io)?;
++                Delivery::capture(w.get_ref(), path).map_err(io)
+             }
+-            Out::Mem(c) => write_output(settings, path, c.into_inner()),
++            Out::Mem(c) => write_output_tracked(settings, path, c.into_inner()),
+         }
+     }
  }
  
-+/// Exclusive creation is enforced at the writer, not just at an earlier path check.
-+/// The file is preserved if writing fails: its ownership cannot be assumed later by name.
-+pub fn write_new_file(path: &str, data: &[u8]) -> std::io::Result<()> {
-+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(path)?;
-+    f.write_all(data)?;
-+    f.flush()
+-/// Whether `path` still names the open `file` (the same device and inode). Another process can
+-/// replace a reserved output's directory entry while the handle stays open; a write through the
+-/// handle then lands in a file nobody can reach. Where the identity cannot be read (non-Unix
+-/// targets) this says yes, as an unchecked write did before.
+-pub fn path_is_file(path: &str, file: &std::fs::File) -> bool {
+-    #[cfg(unix)]
+-    {
+-        use std::os::unix::fs::MetadataExt;
+-        match (std::fs::metadata(path), file.metadata()) {
+-            (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+-            _ => false,
++fn io(e: std::io::Error) -> ExportError {
++    ExportError::Io(e.to_string())
 +}
 +
++/// A compact writer identity, not an open file per frame. Only memory sinks have no disk identity.
++#[derive(Debug)]
++pub struct Delivery {
++    pub(crate) bytes: u64,
++    identity: Option<(u64, u64)>,
++}
++
++#[cfg(unix)]
++fn identity(_: &std::fs::File, metadata: &std::fs::Metadata) -> std::io::Result<(u64, u64)> {
++    use std::os::unix::fs::MetadataExt;
++    Ok((metadata.dev(), metadata.ino()))
++}
++
++#[cfg(windows)]
++fn identity(file: &std::fs::File, _: &std::fs::Metadata) -> std::io::Result<(u64, u64)> {
++    let info = winapi_util::file::information(file)?;
++    Ok((info.volume_serial_number(), info.file_index()))
++}
++
++#[cfg(not(any(unix, windows)))]
++fn identity(_: &std::fs::File, _: &std::fs::Metadata) -> std::io::Result<(u64, u64)> {
++    Err(std::io::Error::other("cannot verify a native output on this platform"))
++}
++
++impl Delivery {
++    fn from_writer(file: &std::fs::File) -> std::io::Result<Self> {
++        let metadata = file.metadata()?;
++        if !metadata.is_file() {
++            return Err(std::io::Error::other("export writer is not a regular file"));
++        }
++        Ok(Self { bytes: metadata.len(), identity: Some(identity(file, &metadata)?) })
++    }
++
++    fn capture(file: &std::fs::File, path: &str) -> std::io::Result<Self> {
++        let delivery = Self::from_writer(file)?;
++        delivery.verify(path)?;
++        Ok(delivery)
++    }
++
++    /// A host may publish a caption file atomically. Keep that save path; verify its
++    /// exact contents before accepting the published descriptor as the sidecar identity.
++    pub fn published_sidecar(path: &str, expected: &[u8]) -> std::io::Result<Self> {
++        use std::io::Read;
++        let mut file = std::fs::File::open(path)?;
++        let delivery = Self::capture(&file, path)?;
++        if delivery.bytes != expected.len() as u64 {
++            return Err(std::io::Error::other(format!("caption file not delivered at {path}")));
++        }
++        let mut buf = [0u8; 8192];
++        for chunk in expected.chunks(buf.len()) {
++            file.read_exact(&mut buf[..chunk.len()])?;
++            if &buf[..chunk.len()] != chunk {
++                return Err(std::io::Error::other(format!("caption file changed at {path}")));
++            }
+         }
++        Ok(delivery)
+     }
+-    #[cfg(not(unix))]
+-    {
+-        let _ = (path, file);
+-        true
++
++    /// Check only during finalization. A receipt describes the delivery then, not the file's later lifetime.
++    pub fn verify(&self, path: &str) -> std::io::Result<()> {
++        let Some(expected) = self.identity else { return Ok(()) };
++        let named = std::fs::symlink_metadata(path).map_err(|e| std::io::Error::new(e.kind(), format!("cannot verify export at {path}: {e}")))?;
++        if !named.is_file() {
++            return Err(std::io::Error::other(format!("export destination is no longer a regular file: {path}")));
++        }
++        #[cfg(unix)]
++        let (actual, len) = {
++            use std::os::unix::fs::MetadataExt;
++            ((named.dev(), named.ino()), named.len())
++        };
++        #[cfg(not(unix))]
++        let (actual, len) = {
++            let mut options = std::fs::OpenOptions::new();
++            options.read(true);
++            #[cfg(windows)]
++            {
++                use std::os::windows::fs::OpenOptionsExt;
++                // Query metadata without requiring read access to the contents of a write-only export.
++                options.access_mode(0);
++            }
++            let file = options.open(path)?;
++            let metadata = file.metadata()?;
++            (identity(&file, &metadata)?, metadata.len())
++        };
++        if actual != expected || len != self.bytes {
++            return Err(std::io::Error::other(format!("output moved, replaced or resized during export: {path}; inspect partial files before retrying")));
++        }
++        Ok(())
+     }
+ }
+ 
++/// Used by other reservation owners too. Compare identities, never names or sizes alone.
++pub fn path_is_file(path: &str, file: &std::fs::File) -> bool {
++    Delivery::capture(file, path).is_ok()
++}
++
+ /// Write one finished output file (to the sink when there is one); returns its size.
+ pub(crate) fn write_output(settings: &ExportSettings, path: &str, data: Vec<u8>) -> Result<u64> {
+-    let n = data.len() as u64;
+-    match (&settings.sink, &settings.output_file) {
+-        (Some(sink), _) => (sink.0)(path, data),
+-        // the primary file was reserved and opened by the caller: write through that handle, as
+-        // reopening the path would follow whatever replaced the entry in the meantime
+-        (None, Some(file)) if path == settings.path => (|| {
+-            let mut f = file.try_clone()?;
+-            f.set_len(0)?;
+-            std::io::Seek::rewind(&mut f)?;
+-            f.write_all(&data)?;
+-            f.flush()?;
+-            if path_is_file(path, &f) {
+-                Ok(())
+-            } else {
+-                Err(std::io::Error::other(format!("{path} was replaced while the export was written; the export was not saved there")))
+-            }
+-        })(),
+-        (None, _) => std::fs::write(path, &data),
++    Ok(write_output_tracked(settings, path, data)?.bytes)
++}
++
++pub(crate) fn write_output_tracked(settings: &ExportSettings, path: &str, data: Vec<u8>) -> Result<Delivery> {
++    settings.validate_output_policy()?;
++    let bytes = data.len() as u64;
++    if let Some(sink) = &settings.sink {
++        (sink.0)(path, data).map_err(io)?;
++        return Ok(Delivery { bytes, identity: None });
+     }
+-    .map_err(|e| ExportError::Io(e.to_string()))?;
+-    Ok(n)
++    let file = match &settings.output_file {
++        Some(file) if path == settings.path => {
++            let mut f = file.try_clone().map_err(io)?;
++            f.set_len(0).map_err(io)?;
++            std::io::Seek::rewind(&mut f).map_err(io)?;
++            f
++        }
++        _ if settings.no_overwrite => return write_new_file_verified(path, &data).map_err(io),
++        _ => std::fs::File::create(path).map_err(io)?,
++    };
++    write_checked(file, path, &data).map_err(io)
++}
++
++fn write_checked(mut file: std::fs::File, path: &str, data: &[u8]) -> std::io::Result<Delivery> {
++    file.write_all(data)?;
++    file.flush()?;
++    let delivery = Delivery::capture(&file, path)?;
++    if delivery.bytes != data.len() as u64 {
++        return Err(std::io::Error::other(format!("incomplete output at {path}")));
++    }
++    Ok(delivery)
++}
++
++/// Exclusive creation and verification through the same descriptor. Never delete by name on failure.
++pub fn write_new_file_verified(path: &str, data: &[u8]) -> std::io::Result<Delivery> {
++    let file = std::fs::OpenOptions::new().write(true).create_new(true).open(path)?;
++    write_checked(file, path, data)
++}
++
++pub fn write_new_file(path: &str, data: &[u8]) -> std::io::Result<()> {
++    write_new_file_verified(path, data).map(|_| ())
+ }
+ 
  impl Write for Out {
-     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-         match self {
-@@ -190,3 +203,43 @@ mod tests {
+@@ -190,3 +293,156 @@ mod tests {
          let _ = std::fs::remove_dir_all(&dir);
      }
  }
@@ -1983,6 +2625,119 @@ index 56510237e90d041205ca9c9fa1ab57f077993770..dc245c7b27ffbe077eb5d55f1d851a55
 +#[cfg(test)]
 +mod exclusive_output_tests {
 +    use super::*;
++
++    #[test]
++    fn streaming_delivery_rejects_missing_and_replaced_destinations() {
++        // A synthetic writer stays open while its original output name changes.
++        for secondary in [false, true] {
++            for replace in [false, true] {
++                let dir = filmcraft_testkit::temp_path(&std::env::temp_dir().join("delivery"));
++                std::fs::create_dir(&dir).unwrap();
++                let primary = dir.join("movie.mxf").to_string_lossy().into_owned();
++                let extra = dir.join("movie_A2.mxf").to_string_lossy().into_owned();
++                let path = if secondary { &extra } else { &primary };
++                let settings = ExportSettings { path: primary.clone(), no_overwrite: true, ..Default::default() };
++                let mut out = Out::create_path(&settings, path).unwrap();
++                out.write_all(b"render").unwrap();
++                let moved = dir.join("moved.mxf");
++                std::fs::rename(path, &moved).unwrap();
++                if replace {
++                    std::fs::write(path, b"theirs").unwrap(); // same length, different file
++                }
++                let r = out.finish_path(&settings, path);
++                assert_eq!(std::fs::read(&moved).unwrap(), b"render");
++                std::fs::remove_file(&moved).unwrap();
++                if replace {
++                    assert_eq!(std::fs::read(path).unwrap(), b"theirs");
++                    std::fs::remove_file(path).unwrap();
++                }
++                std::fs::remove_dir(&dir).unwrap();
++                assert!(r.is_err(), "reported a missing or unrelated destination");
++            }
++        }
++    }
++
++    #[test]
++    fn guarded_movie_and_op_atom_check_delivery_in_the_real_exporter() {
++        use crate::{AudioSettings, Exporter, Format, MxfVideoCodec, Progress, Step, opatom_audio_paths};
++        for atom in [false, true] {
++            let dir = filmcraft_testkit::temp_path(&std::env::temp_dir().join("render-delivery"));
++            std::fs::create_dir(&dir).unwrap();
++            let base = dir.join(if atom { "movie.mxf" } else { "movie.mov" });
++            let settings = ExportSettings {
++                path: base.to_string_lossy().into_owned(),
++                format: if atom { Format::MxfOpAtom } else { Format::Mjpeg },
++                mxf_video_codec: MxfVideoCodec::Dnxhr,
++                audio: AudioSettings { bits: 24, sample_rate: Some(48_000), channels: 2, ..Default::default() },
++                no_overwrite: true,
++                ..Default::default()
++            };
++            let target = if atom { opatom_audio_paths(&settings.path, 2)[1].clone() } else { settings.path.clone() };
++            let (project, seq, sources) = crate::tests::project();
++            let progress = Progress::default();
++            let mut exporter = Exporter::new(project, seq, &settings, &progress).unwrap();
++            exporter.set_batch(1);
++            // Encoder priming can take more than one step; wait for the muxer to create the stream.
++            for _ in 0..64 {
++                assert!(matches!(exporter.step(&sources, &progress).unwrap(), Step::Progress));
++                if std::path::Path::new(&target).is_file() {
++                    break;
++                }
++            }
++            let moved = dir.join("moved");
++            std::fs::rename(&target, &moved).unwrap();
++            if atom {
++                std::fs::write(&target, b"unrelated").unwrap();
++            }
++            let mut refused = false;
++            for _ in 0..64 {
++                match exporter.step(&sources, &progress) {
++                    Ok(Step::Progress) => continue,
++                    Err(ExportError::Io(message)) if message.contains(&target) => {
++                        refused = true;
++                        break;
++                    }
++                    _ => panic!("expected an I/O error for the moved component, never a completed report"),
++                }
++            }
++            assert!(refused, "render failed to terminate");
++            drop(exporter);
++            assert!(!progress.finished.load(std::sync::atomic::Ordering::Relaxed));
++            assert!(std::fs::metadata(&moved).unwrap().len() > 0);
++            std::fs::remove_file(moved).unwrap();
++            if atom {
++                assert_eq!(std::fs::read(&target).unwrap(), b"unrelated");
++                for path in opatom_audio_paths(&settings.path, 2) {
++                    std::fs::remove_file(path).unwrap();
++                }
++                std::fs::remove_file(base).unwrap();
++            }
++            std::fs::remove_dir(dir).unwrap();
++        }
++    }
++
++    #[test]
++    fn an_earlier_component_is_rechecked_when_the_set_is_complete() {
++        let dir = filmcraft_testkit::temp_path(&std::env::temp_dir().join("output-set"));
++        std::fs::create_dir(&dir).unwrap();
++        let first = dir.join("shot000.png").to_string_lossy().into_owned();
++        let last = dir.join("shot001.png").to_string_lossy().into_owned();
++        let settings = ExportSettings { no_overwrite: true, ..Default::default() };
++        let proof = write_output_tracked(&settings, &first, b"frame1".to_vec()).unwrap();
++        let moved = dir.join("moved.png");
++        std::fs::rename(&first, &moved).unwrap();
++        std::fs::write(&first, b"theirs").unwrap();
++        let tail = write_output_tracked(&settings, &last, b"frame2".to_vec()).unwrap();
++        assert!(proof.verify(&first).is_err());
++        assert!(tail.verify(&last).is_ok());
++        assert_eq!(std::fs::read(&first).unwrap(), b"theirs");
++        assert_eq!(std::fs::read(&moved).unwrap(), b"frame1");
++        for p in [first, last] {
++            std::fs::remove_file(p).unwrap();
++        }
++        std::fs::remove_file(moved).unwrap();
++        std::fs::remove_dir(dir).unwrap();
++    }
 +
 +    #[test]
 +    fn existing_primary_and_secondary_files_are_not_truncated() {
@@ -2019,8 +2774,68 @@ index 56510237e90d041205ca9c9fa1ab57f077993770..dc245c7b27ffbe077eb5d55f1d851a55
 +        std::fs::remove_dir_all(&dir).unwrap();
 +    }
 +}
+diff --git a/crates/export/src/run.rs b/crates/export/src/run.rs
+index 8ba6995ea1eeb38ae0549461f92d55f4d6811f93..0254ca76d87dafcbda7ca5d078d8fc7dcc7e852d 100644
+--- a/crates/export/src/run.rs
++++ b/crates/export/src/run.rs
+@@ -1,5 +1,5 @@
+ use super::format::{ExportSettings, Format};
+-use super::output::{AudioWriter, Out, SharedBuf, write_output};
++use super::output::{AudioWriter, Out, SharedBuf, write_output, write_output_tracked};
+ use super::still_encode::encode_still_with;
+ use super::{
+     Arc, ExportError, Exporter, FrameRate, IntoParallelIterator, ItemId, Ordering, ParallelIterator, PoisonError, Progress, Project, Report, Result,
+@@ -214,6 +214,7 @@ fn export_here(project: &Arc<Project>, seq: ItemId, settings: &ExportSettings, s
+                 progress.set_status(format!("Exporting {count} frames ({})", settings.format.label()));
+             }
+             let mut total = 0u64;
++            let mut proofs = Vec::new();
+             let gif_buf = SharedBuf::default();
+             let mut gif = if settings.format == Format::Gif {
+                 let mut enc = image::codecs::gif::GifEncoder::new_with_speed(gif_buf.clone(), 10);
+@@ -247,7 +248,7 @@ fn export_here(project: &Arc<Project>, seq: ItemId, settings: &ExportSettings, s
+                         enc.encode_frame(image::Frame::from_parts(img, 0, 0, delay)).map_err(|e| ExportError::Encode(e.to_string()))?;
+                     }
+                 } else {
+-                    let written: Vec<Result<u64>> = (f..end)
++                    let written: Vec<Result<_>> = (f..end)
+                         .into_par_iter()
+                         .map(|fi| {
+                             let data = encode_still_with(
+@@ -259,11 +260,15 @@ fn export_here(project: &Arc<Project>, seq: ItemId, settings: &ExportSettings, s
+                                 settings.quality,
+                                 settings.exr_compression,
+                             )?;
+-                            write_output(settings, &pcm::image_sequence_path(&settings.path, (fi - f0) as u64, count), data)
++                            write_output_tracked(settings, &pcm::image_sequence_path(&settings.path, (fi - f0) as u64, count), data)
+                         })
+                         .collect();
+                     for r in written {
+-                        total += r?;
++                        let delivery = r?;
++                        total += delivery.bytes;
++                        if settings.sink.is_none() {
++                            proofs.push(delivery);
++                        }
+                     }
+                 }
+                 progress.done.fetch_add((end - f) as u64, Ordering::Relaxed);
+@@ -275,6 +280,13 @@ fn export_here(project: &Arc<Project>, seq: ItemId, settings: &ExportSettings, s
+                 let data = std::mem::take(&mut *buf.0.lock().unwrap_or_else(PoisonError::into_inner));
+                 total = write_output(settings, &settings.path, data)?;
+             }
++            // Paths are deterministic: retain compact identities, not frame buffers or descriptors.
++            for (index, delivery) in proofs.iter().enumerate() {
++                if cancelled() {
++                    return Err(ExportError::Cancelled);
++                }
++                delivery.verify(&pcm::image_sequence_path(&settings.path, index as u64, count)).map_err(|e| ExportError::Io(e.to_string()))?;
++            }
+             (total, count)
+         }
+         _ => {
 diff --git a/crates/ui-egui/src/app/control.rs b/crates/ui-egui/src/app/control.rs
-index 3ba92ae3bb5a8ac0ebca00ab9a069421cf7c378f..3081c111af969d30a04e753d7cdb713a55517119 100644
+index 3ba92ae3bb5a8ac0ebca00ab9a069421cf7c378f..883dbe1faef3234f71c02418ccd7ecc535fe86f1 100644
 --- a/crates/ui-egui/src/app/control.rs
 +++ b/crates/ui-egui/src/app/control.rs
 @@ -62,8 +62,14 @@ impl FilmcraftApp {
@@ -2030,11 +2845,11 @@ index 3ba92ae3bb5a8ac0ebca00ab9a069421cf7c378f..3081c111af969d30a04e753d7cdb713a
 -            && let Some(req) = channel.next_request()
 +            && let Some(mut req) = channel.next_request()
          {
-+            if req.method == "engine.apertureUi" {
-+                if let Err(e) = self.admit_aperture_ui(&mut req) {
-+                    let _ = req.reply.send(json!({"ok":false,"error":e}));
-+                    continue;
-+                }
++            if req.method == "engine.apertureUi"
++                && let Err(e) = self.admit_aperture_ui(&mut req)
++            {
++                let _ = req.reply.send(json!({"ok":false,"error":e}));
++                continue;
 +            }
              if req.method.starts_with("ui.") {
                  self.raise_for_control(ctx);
@@ -2062,10 +2877,10 @@ index 3ba92ae3bb5a8ac0ebca00ab9a069421cf7c378f..3081c111af969d30a04e753d7cdb713a
      /// injected step, and count and issue screenshots. A pass egui will discard and run again in
      /// the same frame neither counts toward a screenshot's settling nor issues one: its layout is
 diff --git a/crates/ui-egui/src/control.rs b/crates/ui-egui/src/control.rs
-index 61984ca09718931f216799b42b0bdfb0beaf7b8f..ea07918f9261ab8135728e3b58c9d4f441c10bc5 100644
+index 61984ca09718931f216799b42b0bdfb0beaf7b8f..fdcbe3176d95ee839f878e9f304cd7cc14a27b90 100644
 --- a/crates/ui-egui/src/control.rs
 +++ b/crates/ui-egui/src/control.rs
-@@ -645,6 +645,66 @@ pub fn handle(app: &mut FilmcraftApp, ctx: &egui::Context, req: &ControlRequest)
+@@ -645,6 +645,79 @@ pub fn handle(app: &mut FilmcraftApp, ctx: &egui::Context, req: &ControlRequest)
      let p = &req.params;
      let s = |k: &str| p.get(k).and_then(Value::as_str);
      match req.method.as_str() {
@@ -2085,7 +2900,7 @@ index 61984ca09718931f216799b42b0bdfb0beaf7b8f..ea07918f9261ab8135728e3b58c9d4f4
 +        }
 +        "engine.apertureExecute" => {
 +            let Some(expected) = p.get("expected") else { return err("missing editor revision") };
-+            if let Err(e) = app.session.aperture_check_guard(expected) { return err(&e.to_string()); }
++            if let Err(e) = app.session.aperture_check_guard(expected) { return err(e.to_string()); }
 +            let run = |app: &mut FilmcraftApp, id: &str, params: Value| {
 +                app.engine_call = true;
 +                let result = crate::menus::invoke_command(app,ctx,id,params);
@@ -2098,20 +2913,30 @@ index 61984ca09718931f216799b42b0bdfb0beaf7b8f..ea07918f9261ab8135728e3b58c9d4f4
 +                    st["id"].as_str().is_none_or(|id| id == "file.exportMedia")
 +                        || st.get("params").is_some_and(|v| !v.is_null() && !v.is_object())
 +                }) { return err("invalid batch; run exports separately"); }
-+                let (mut completed,mut failed,mut results)=(0u32,0u32,Vec::new());
++                let (mut completed, mut failed, mut results) = (0u32, 0u32, Vec::new());
++                let stop = p["stopOnError"].as_bool().unwrap_or(true);
 +                for st in steps {
 +                    let id = st["id"].as_str().unwrap_or_default();
-+                    let params = st.get("params").filter(|v|v.is_object()).cloned().unwrap_or(json!({}));
-+                    match run(app,id,params) {
-+                        Ok(v) => { completed+=1; results.push(json!({"ok":true,"result":v})); }
-+                        Err(e) => {
-+                            failed+=1; results.push(json!({"ok":false,"error":e}));
-+                            if p["stopOnError"].as_bool().unwrap_or(true) { break; }
++                    let params = st.get("params").filter(|v| v.is_object()).cloned().unwrap_or(json!({}));
++                    let failure = match run(app, id, params) {
++                        Ok(v) if id == "file.import" && v["partial"] == true => {
++                            json!({"ok":false,"error":"partial media import; inspect failedInputs before retrying","result":v})
 +                        }
++                        Ok(v) => {
++                            completed += 1;
++                            results.push(json!({"ok":true,"result":v}));
++                            continue;
++                        }
++                        Err(e) => json!({"ok":false,"error":e}),
++                    };
++                    failed += 1;
++                    results.push(failure);
++                    if stop {
++                        break;
 +                    }
 +                }
-+                let out=json!({"completed":completed,"failed":failed,"results":results});
-+                return if failed==0 { ok(out) } else { err(&out.to_string()) };
++                let out = json!({"completed":completed,"failed":failed,"results":results});
++                return if failed == 0 { ok(out) } else { err(out) };
 +            }
 +            let Some(id) = s("command") else { return err("missing command") };
 +            let params = p.get("params").filter(|v|v.is_object()).cloned().unwrap_or(json!({}));
@@ -2127,12 +2952,15 @@ index 61984ca09718931f216799b42b0bdfb0beaf7b8f..ea07918f9261ab8135728e3b58c9d4f4
 +                    Ok((result, job))
 +                }));
 +            }
-+            Reply::from_result(run(app,id,params))
++            match run(app, id, params) {
++                Ok(v) if id == "file.import" && v["partial"] == true => err(v),
++                result => Reply::from_result(result),
++            }
 +        }
          "engine.execute" | "ui.menu.invoke" => {
              let Some(id) = s("command").or(s("id")) else { return err("missing `command`") };
              let params = p.get("params").cloned().unwrap_or(json!({}));
-@@ -655,6 +715,20 @@ pub fn handle(app: &mut FilmcraftApp, ctx: &egui::Context, req: &ControlRequest)
+@@ -655,6 +728,20 @@ pub fn handle(app: &mut FilmcraftApp, ctx: &egui::Context, req: &ControlRequest)
              app.engine_call = false;
              Reply::from_result(r)
          }
@@ -2145,7 +2973,7 @@ index 61984ca09718931f216799b42b0bdfb0beaf7b8f..ea07918f9261ab8135728e3b58c9d4f4
 +            let scale = if max == 0 { 1.0 } else { (max as f32 / side as f32).min(1.0) };
 +            let img = match app.session.try_render_program_at(scale, filmcraft_time::Tick::from_seconds_f64(sec)) {
 +                Ok(img) => img,
-+                Err(e) => return err(&e.to_string()),
++                Err(e) => return err(e.to_string()),
 +            };
 +            Reply::from_result(image::save_buffer_with_format(path, &img.over_black_rgba8(), img.w as u32, img.h as u32,
 +                image::ColorType::Rgba8, image::ImageFormat::Png).map(|()| Value::Null).map_err(|e| e.to_string()))
@@ -2153,6 +2981,104 @@ index 61984ca09718931f216799b42b0bdfb0beaf7b8f..ea07918f9261ab8135728e3b58c9d4f4
          "engine.commands" => Reply::from_result(app.session.execute("command.list", json!({})).map_err(|e| e.to_string())),
          "ui.menu.list" => ok(menu_list(app)),
          "ui.inspect" => ok(inspect(app, ctx)),
+@@ -828,3 +915,97 @@ mod listener_tests {
+         assert_eq!(inspect(&app, &ctx)["control"], json!({"port": 9886, "listening": false, "error": "port in use"}));
+     }
+ }
++
++// Drive real guarded commands on a fresh synthetic document; no desktop or user media.
++#[cfg(test)]
++mod aperture_import_tests {
++    use super::*;
++
++    fn execute(app: &mut FilmcraftApp, ctx: &egui::Context, mut args: Value) -> Value {
++        args["expected"] = app.session.aperture_guard().unwrap();
++        let (request, _reply) = ControlRequest::new("engine.apertureExecute", args);
++        let Reply::Done(reply) = handle(app, ctx, &request) else { panic!("missing command reply") };
++        reply
++    }
++
++    #[test]
++    fn aperture_atomic_guard_reports_partial_import_and_obeys_stop_policy() {
++        let dir = tempfile::tempdir().unwrap();
++        let good = dir.path().join("tone.wav");
++        let bad = dir.path().join("broken.wav");
++        std::fs::write(&good, filmcraft_media::wav::write_wav16(&[0.1; 4800], 2, 48_000)).unwrap();
++        std::fs::write(&bad, b"not a wave").unwrap();
++        let ctx = egui::Context::default();
++        let params = json!({"paths":[good,bad],"apertureExplicitFilesOnly":true});
++        for stop in [None, Some(true), Some(false)] {
++            let mut app = FilmcraftApp::new(filmcraft_engine::Session::default(), &ctx);
++            let mut req = json!({"steps":[{"id":"file.import","params":params},{"id":"file.newBin","params":{"name":"dependent"}}]});
++            if let Some(b) = stop {
++                req["stopOnError"] = json!(b);
++            }
++            let reply = execute(&mut app, &ctx, req);
++            assert_eq!(reply["ok"], false, "{reply}");
++            let batch: Value = serde_json::from_str(reply["error"].as_str().unwrap()).unwrap();
++            let continued = stop == Some(false);
++            assert_eq!(batch["completed"], u32::from(continued));
++            assert_eq!(batch["failed"], 1);
++            assert_eq!(batch["results"].as_array().unwrap().len(), 1 + usize::from(continued));
++            assert_eq!(batch["results"][0]["ok"], false);
++            let partial = &batch["results"][0]["result"];
++            assert_eq!(partial["partial"], true);
++            assert_eq!(partial["failedInputs"], json!([{"index":1,"path":bad}]));
++            assert_eq!(partial["items"].as_array().unwrap().len(), 1);
++            assert_eq!(app.session.project.items.values().filter(|v| v.name == "tone.wav").count(), 1);
++            assert_eq!(app.session.project.root.children.iter().any(|v| matches!(v, filmcraft_project::BinEntry::Bin(b) if b.name == "dependent")), continued);
++        }
++        let mut app = FilmcraftApp::new(filmcraft_engine::Session::default(), &ctx);
++        let reply = execute(&mut app, &ctx, json!({"command":"file.import","params":params}));
++        assert_eq!(reply["ok"], false, "{reply}");
++        let partial: Value = serde_json::from_str(reply["error"].as_str().unwrap()).unwrap();
++        assert_eq!(partial["partial"], true);
++        assert_eq!(partial["failedInputs"][0]["path"], json!(bad));
++        assert_eq!(partial["importedInputs"], 1);
++        assert_eq!(partial["items"].as_array().unwrap().len(), 1);
++        let project = dir.path().join("partial.filmcraft");
++        app.session.execute("file.saveAs", json!({"path":project})).unwrap();
++        let mut fresh = filmcraft_engine::Session::default();
++        fresh.execute("file.open", json!({"path":project})).unwrap();
++        assert_eq!(fresh.project.items.values().filter(|v| v.name == "tone.wav").count(), 1);
++        assert!(!fresh.project.items.values().any(|v| v.name == "broken.wav"));
++    }
++
++    #[test]
++    fn aperture_atomic_guard_keeps_optional_warnings_distinct_from_failed_inputs() {
++        let dir = tempfile::tempdir().unwrap();
++        let paths = ["one.wav", "two.wav"].map(|name| {
++            let path = dir.path().join(name);
++            std::fs::write(&path, filmcraft_media::wav::write_wav16(&[0.1; 4800], 2, 48_000)).unwrap();
++            path
++        });
++        let ctx = egui::Context::default();
++        let mut app = FilmcraftApp::new(filmcraft_engine::Session::default(), &ctx);
++        let invalid = json!({"command":"file.import","params":{"paths":[paths[0],null]}});
++        assert_eq!(execute(&mut app, &ctx, invalid)["ok"], false);
++        assert!(!app.session.project.items.values().any(|v| v.name == "one.wav"));
++
++        // Don't load a local speech model in a build with a recognizer.
++        let expect_warning = !filmcraft_engine::transcript::speech_available();
++        app.session.prefs.media_analysis.auto_transcribe = expect_warning;
++        app.session.prefs.media_analysis.auto_transcribe_scope = "allImported".into();
++        let request = json!({"steps":[
++            {"id":"file.import","params":{"paths":paths,"apertureExplicitFilesOnly":true}},
++            {"id":"file.newBin","params":{"name":"after-import"}}
++        ]});
++        let response = execute(&mut app, &ctx, request);
++        assert_eq!(response["ok"], true, "{response}");
++        assert_eq!(response["result"]["completed"], 2);
++        assert_eq!(response["result"]["failed"], 0);
++        let result = &response["result"]["results"][0]["result"];
++        assert_eq!(result["items"].as_array().unwrap().len(), 2);
++        assert!(result.get("partial").is_none() && result.get("failedInputs").is_none());
++        if expect_warning {
++            assert!(result["warnings"][0].as_str().unwrap().contains("transcription:"));
++            assert_eq!(result["errors"], result["warnings"]);
++        }
++    }
++}
 diff --git a/crates/ui-egui/src/os_window.rs b/crates/ui-egui/src/os_window.rs
 index d139b73ed9a35e5ee579c5070a8a6b8264ee5878..9e2d2f94cc1bce0c7aa30d7d9feda41a7c86c19c 100644
 --- a/crates/ui-egui/src/os_window.rs

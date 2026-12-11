@@ -38,13 +38,25 @@ impl ServerHandler for MockEditor{
                 let req=CallToolRequestParams::new(envelope["tool"].as_str().unwrap_or_default().to_owned())
                     .with_arguments(envelope["arguments"].as_object().cloned().unwrap_or_default());
                 self.edits.fetch_add(1,Ordering::SeqCst);
+                if req.name == "media_import" {
+                    let args = req.arguments.as_ref().unwrap();
+                    assert_eq!(args["apertureExplicitFilesOnly"], true);
+                    let partial = json!({"items":[1],"partial":true,"importedInputs":1,
+                        "failedInputs":[{"index":1,"path":args["paths"][1]}],"errors":["unreadable media"]});
+                    return Ok(CallToolResult::error(vec![Content::text(partial.to_string())]).into());
+                }
                 if req.arguments.as_ref().and_then(|a|a.get("id")).and_then(Value::as_str)==Some("synthetic.partial"){
                     return Ok(CallToolResult::error(vec![Content::text("synthetic failure after mutation")]).into())
                 }
                 if req.arguments.as_ref().and_then(|a|a.get("id")).and_then(Value::as_str)==Some("file.exportMedia") {
                     let params=&req.arguments.as_ref().unwrap()["params"];
                     assert_eq!(params["apertureNoOverwrite"],true);
-                    std::fs::write(params["path"].as_str().unwrap(),b"synthetic export").unwrap();
+                    let path = std::path::Path::new(params["path"].as_str().unwrap());
+                    std::fs::write(path, b"synthetic export").unwrap();
+                    if path.ends_with("unavailable.mp4") {
+                        std::fs::rename(path, path.with_file_name("moved.mp4")).unwrap();
+                        return Ok(CallToolResult::error(vec![Content::text("destination no longer present at delivery")]).into());
+                    }
                 }
                 json!({"applied":true,"edits":self.edits.load(Ordering::SeqCst)})
             },
@@ -180,10 +192,18 @@ async fn successful_export_receipt_replays_even_after_output_exists(){
     let first=tool(&app,3,"command_run",args.clone()).await;
     assert_ne!(first["isError"],true);
     assert!(path.is_file());
-    let again=tool(&app,4,"command_run",args).await;
+    let again=tool(&app,4,"command_run",args.clone()).await;
     assert_eq!(data(&first),data(&again));
     assert_eq!(count.load(Ordering::SeqCst),1);
     assert_eq!(std::fs::read(&path).unwrap(),b"synthetic export");
+    // The user can move a delivered file later; the original receipt remains historical.
+    let archived = path.with_file_name("archived.mp4");
+    std::fs::rename(&path, &archived).unwrap();
+    let historical = tool(&app, 5, "command_run", args).await;
+    assert_eq!(data(&first), data(&historical));
+    assert!(!path.exists());
+    assert_eq!(std::fs::read(archived).unwrap(), b"synthetic export");
+    assert_eq!(count.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
@@ -229,5 +249,78 @@ async fn restricted_receipt_lookup_preserves_status_without_legacy_body() {
         let receipt = data(&tool(&app, 1, "premiere_receipt", json!({"operation_id":id})).await);
         assert_eq!(receipt["outcome"], "complete");
         assert!(receipt["result"].is_null());
+    }
+}
+
+// Use a synthetic editor here; the guarded GUI and real writer have independent regressions
+// in the fork. These tests cover the HTTP error surface and the on-disk receipt boundary.
+#[tokio::test]
+async fn partial_import_and_undelivered_export_are_not_replayed_after_restart() {
+    use aperture_native::receipts::Ledger;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let journal = root.join("receipts.jsonl");
+    let good = root.join("one.wav");
+    let bad = root.join("broken.wav");
+    std::fs::write(&good, b"synthetic accepted input").unwrap();
+    std::fs::write(&bad, b"synthetic rejected input").unwrap();
+    let editor = MockEditor::default();
+    let open = || {
+        let policy = Policy::new(Access::Project, vec![root.clone()]).unwrap();
+        let gateway = Gateway::with_ledger(editor.clone(), policy, Ledger::open(&journal).unwrap());
+        router(
+            gateway,
+            GatewayConfig {
+                port: 19790,
+                bearer: TOKEN.into(),
+            },
+            CancellationToken::new(),
+        )
+        .unwrap()
+    };
+    let cases = [
+        (
+            "partial-import",
+            "media_import",
+            json!({"paths":[good,bad]}),
+        ),
+        (
+            "lost-delivery",
+            "command_run",
+            json!({"id":"file.exportMedia","params":{"path":root.join("unavailable.mp4"),"format":"h264"}}),
+        ),
+    ];
+    for (i, (id, name, mut args)) in cases.into_iter().enumerate() {
+        let app = open();
+        init(&app).await;
+        let snapshot = data(&tool(&app, 2, "premiere_snapshot", json!({})).await);
+        args["operation_id"] = json!(id);
+        args["expected_revision"] = snapshot["revision"].clone();
+        let first = tool(&app, 3, name, args.clone()).await;
+        assert_eq!(first["isError"], true, "{first}");
+        if name == "media_import" {
+            let partial = data(&first);
+            assert_eq!(partial["partial"], true);
+            assert_eq!(partial["items"], json!([1]));
+            assert_eq!(partial["failedInputs"][0]["path"], json!(bad));
+        } else {
+            assert!(!root.join("unavailable.mp4").exists());
+            assert_eq!(
+                std::fs::read(root.join("moved.mp4")).unwrap(),
+                b"synthetic export"
+            );
+        }
+        assert_eq!(tool(&app, 4, name, args.clone()).await["isError"], true);
+        drop(app);
+
+        let reopened = open();
+        init(&reopened).await;
+        let receipt =
+            data(&tool(&reopened, 5, "premiere_receipt", json!({"operation_id":id})).await);
+        assert_eq!(receipt["outcome"], "unknown", "{receipt}");
+        assert_eq!(receipt["result"]["content"], first["content"]);
+        assert_eq!(tool(&reopened, 6, name, args).await["isError"], true);
+        assert_eq!(editor.edits.load(Ordering::SeqCst), i as u64 + 1);
     }
 }

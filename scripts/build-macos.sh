@@ -38,21 +38,27 @@ if [[ ! -f "$ARCHIVE" ]]; then
 fi
 printf "%s  %s\n" "$SHA" "$ARCHIVE" | shasum -a 256 -c -
 rustup target add aarch64-apple-darwin
-cargo test --locked --manifest-path "$ROOT/native/Cargo.toml"
-export CARGO_TARGET_DIR="$ROOT/build/cargo-native"
-cargo build --locked --release --manifest-path "$ROOT/native/Cargo.toml" --target aarch64-apple-darwin --bin premiere-relay
-export CARGO_TARGET_DIR="$ROOT/build/cargo-editor"
-# The exact fork patch includes the locked native path dependency.
-cargo build --locked --release --manifest-path "$FC/Cargo.toml" --target aarch64-apple-darwin -p filmcraft
+# Demand the Unix-only policy fixture as well as both receipt paths.
+native_log="$(mktemp "$ROOT/build/validation-native.XXXXXXXX")"
+trap 'rm -f "$native_log"' EXIT
+cargo test --locked --manifest-path "$ROOT/native/Cargo.toml" -- --color never --format pretty --test-threads=1 | tee "$native_log"
+for case_name in symlinks_inside_approved_folders_stay_rejected partial_import_and_undelivered_export_are_not_replayed_after_restart successful_export_receipt_replays_even_after_output_exists; do
+  grep -Eq "^test ([[:alnum:]_]+::)*$case_name \.\.\. ok$" "$native_log" || { echo "Missing passing native test: $case_name" >&2; exit 1; }
+done
+rm -f "$native_log"
+trap - EXIT
 STAGE="$(mktemp -d "$ROOT/build/package.XXXXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
-APP="$STAGE/ApertureCut.app"
+BUNDLE_DIR="$STAGE/ApertureCut"
+APP="$BUNDLE_DIR/ApertureCut.app"
 BIN="$APP/Contents/MacOS"
 RES="$APP/Contents/Resources"
-mkdir -p "$BIN" "$RES" "$STAGE/tunnel"
-cp "$CARGO_TARGET_DIR/aarch64-apple-darwin/release/filmcraft" "$BIN/ApertureCut"
-cp "$ROOT/build/cargo-native/aarch64-apple-darwin/release/premiere-relay" "$BIN/premiere-relay"
+SETUP_APP="$BUNDLE_DIR/ApertureCut MCP Setup.app"
+SETUP_BIN="$SETUP_APP/Contents/MacOS"
+SETUP_RES="$SETUP_APP/Contents/Resources"
+mkdir -p "$BIN" "$RES" "$SETUP_BIN" "$SETUP_RES" "$STAGE/tunnel"
 xcrun swiftc -O -swift-version 5 -target arm64-apple-macosx27.0 -framework AppKit -framework Security "$ROOT/macos/ApertureConfig.swift" -o "$BIN/aperture-config"
+xcrun swiftc -O -swift-version 5 -target arm64-apple-macosx27.0 -framework AppKit "$ROOT/macos/ApertureSetupLauncher.swift" -o "$SETUP_BIN/aperture-mcp-setup"
 ditto -x -k "$ARCHIVE" "$STAGE/tunnel"
 for executable in tunnel-client cloudflared; do
   file_path="$(find "$STAGE/tunnel" -type f -name "$executable" -print -quit)"
@@ -61,19 +67,48 @@ for executable in tunnel-client cloudflared; do
 done
 manifest="$(find "$STAGE/tunnel" -type f -name cloudflared-manifest.json -print -quit)"
 [[ -n "$manifest" ]] || { echo "Missing companion manifest"; exit 1; }
-cp "$manifest" "$BIN/cloudflared-manifest.json"
-# Check Swift and Rust agree on the system symlink aliases.
-root_test="$(mktemp -d /tmp/aperture-root.XXXXXXXX)"
-[[ "$("$BIN/aperture-config" --canonical-root "$root_test")" == "$(cd "$root_test" && pwd -P)" ]]
-rmdir "$root_test"
-# Exercise the real helper with synthetic files and a loopback-only readiness fixture.
-python3 "$ROOT/scripts/test-config-helper.py" "$BIN/aperture-config"
+# Stage attribution before signing. Only Mach-O tools belong in Contents/MacOS.
+# The tunnel runtime embeds its companion manifest and gets an explicit executable path.
+for resources in "$RES" "$SETUP_RES"; do
+  fc_licenses="$resources/Licenses/FilmCraft"
+  mkdir -p "$fc_licenses/assets/app-icon"
+  cp "$FC/NOTICE" "$FC/LICENSE-MIT" "$FC/LICENSE-APACHE" "$fc_licenses/"
+  cp "$FC/assets/app-icon/LICENSE.txt" "$fc_licenses/assets/app-icon/"
+done
+licenses="$RES/Licenses"
+mkdir -p "$licenses/FilmCraft/assets/fonts" "$licenses/Palmier-Pro" "$licenses/OpenAI-Tunnel"
+cp "$FC/ATTRIBUTION.md" "$licenses/FilmCraft/"
+cp "$FC/assets/fonts/OFL-Inter.txt" "$FC/assets/fonts/OFL-NotoSerif.txt" \
+  "$FC/assets/fonts/OFL-JetBrainsMono.txt" "$licenses/FilmCraft/assets/fonts/"
+cp "$ROOT/licenses/README.txt" "$licenses/"
+cp "$ROOT/licenses/Palmier-Pro/LICENSE" "$licenses/Palmier-Pro/"
+runtime_dir="$(dirname "$manifest")"
+cp "$manifest" "$runtime_dir/LICENSE" "$runtime_dir/NOTICE" \
+  "$runtime_dir/tunnel-client-v0.0.22-darwin-arm64-licenses.txt" \
+  "$runtime_dir/tunnel-client-v0.0.22-darwin-arm64.spdx.json" "$licenses/OpenAI-Tunnel/"
 cp "$ROOT/macos/Info.plist" "$APP/Contents/Info.plist"
 cp "$FC/assets/app-icon/filmcraft.icns" "$RES/ApertureCut.icns"
 cp "$FC/NOTICE" "$RES/NOTICE"
 cp "$ROOT/upstreams.lock.json" "$ROOT/tunnel.lock.json" "$RES/"
 plutil -lint "$APP/Contents/Info.plist"
 printf "APPL????" > "$APP/Contents/PkgInfo"
+cp "$ROOT/macos/SetupInfo.plist" "$SETUP_APP/Contents/Info.plist"
+cp "$FC/assets/app-icon/filmcraft.icns" "$SETUP_RES/ApertureCut.icns"
+cp "$FC/NOTICE" "$SETUP_RES/NOTICE"
+plutil -lint "$SETUP_APP/Contents/Info.plist"
+printf "APPL????" > "$SETUP_APP/Contents/PkgInfo"
+# The synthetic writer must not be reachable in either shipping bundle. Build it
+# outside BUNDLE_DIR, test it against the production reader, then discard with STAGE.
+TEST_CONFIG="$STAGE/aperture-config-tests"
+xcrun swiftc -D APERTURE_CONFIG_TESTS -O -swift-version 5 -target arm64-apple-macosx27.0 -framework AppKit -framework Security "$ROOT/macos/ApertureConfig.swift" -o "$TEST_CONFIG"
+# Check all Swift compiles and package inputs before the expensive Rust release builds.
+export CARGO_TARGET_DIR="$ROOT/build/cargo-native"
+cargo build --locked --release --manifest-path "$ROOT/native/Cargo.toml" --target aarch64-apple-darwin --bin premiere-relay
+export CARGO_TARGET_DIR="$ROOT/build/cargo-editor"
+# The exact fork patch includes the locked native path dependency.
+cargo build --locked --release --manifest-path "$FC/Cargo.toml" --target aarch64-apple-darwin -p filmcraft
+cp "$CARGO_TARGET_DIR/aarch64-apple-darwin/release/filmcraft" "$BIN/ApertureCut"
+cp "$ROOT/build/cargo-native/aarch64-apple-darwin/release/premiere-relay" "$BIN/premiere-relay"
 for executable in ApertureCut premiere-relay aperture-config tunnel-client cloudflared; do
   binary="$BIN/$executable"
   chmod +x "$binary"
@@ -82,10 +117,22 @@ for executable in ApertureCut premiere-relay aperture-config tunnel-client cloud
 done
 codesign --force --sign - "$APP"
 codesign --verify --strict --deep --verbose=2 "$APP"
+chmod +x "$SETUP_BIN/aperture-mcp-setup"
+[[ "$(lipo -archs "$SETUP_BIN/aperture-mcp-setup")" == arm64 ]] || { echo "Not arm64: $SETUP_BIN/aperture-mcp-setup"; exit 1; }
+codesign --force --sign - "$SETUP_BIN/aperture-mcp-setup"
+codesign --force --sign - "$SETUP_APP"
+codesign --verify --strict --deep --verbose=2 "$SETUP_APP"
+# Check Swift and Rust agree on the system symlink aliases.
+root_test="$(mktemp -d /tmp/aperture-root.XXXXXXXX)"
+[[ "$("$BIN/aperture-config" --canonical-root "$root_test")" == "$(cd "$root_test" && pwd -P)" ]]
+rmdir "$root_test"
+# Exercise the real helper and companion GUI launcher with isolated temporary HOME and synthetic files.
+python3 "$ROOT/scripts/test-config-helper.py" "$BIN/aperture-config" "$SETUP_BIN/aperture-mcp-setup" "$TEST_CONFIG"
 "$BIN/ApertureCut" --version
 # Output only; do not install or launch the editor.
 OUTPUT="$ROOT/dist/ApertureCut-arm64.app.zip"
 [[ ! -e "$OUTPUT" ]] || { echo "Output already exists: $OUTPUT"; exit 1; }
-ditto -c -k --keepParent "$APP" "$OUTPUT"
+ditto -c -k --keepParent "$BUNDLE_DIR" "$OUTPUT"
+python3 "$ROOT/scripts/verify-macos-archive.py" "$BUNDLE_DIR" "$OUTPUT"
 shasum -a 256 "$OUTPUT"
 echo "Built local archive: $OUTPUT"
