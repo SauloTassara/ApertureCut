@@ -57,6 +57,7 @@ jobs:
           cargo test --locked --release --manifest-path upstreams/filmcraft/Cargo.toml --target aarch64-apple-darwin -p filmcraft-export --lib exclusive_output_tests
           cargo test --locked --release --manifest-path upstreams/filmcraft/Cargo.toml --target aarch64-apple-darwin -p filmcraft-engine --lib aperture_guarded_exports_preserve_existing_actual_outputs
           cargo test --locked --release --manifest-path upstreams/filmcraft/Cargo.toml --target aarch64-apple-darwin -p filmcraft-engine --lib aperture_explicit_import
+          cargo test --locked --release --manifest-path upstreams/filmcraft/Cargo.toml --target aarch64-apple-darwin -p filmcraft-engine --lib lost_start_reply_cancels_only_owned_job
           cargo test --locked --release --manifest-path upstreams/filmcraft/Cargo.toml --target aarch64-apple-darwin -p filmcraft-ui-egui --lib aperture_atomic_guard
       - name: Artifact checksum
         run: cd dist && shasum -a 256 ApertureCut-arm64.app.zip > SHA256SUMS.txt

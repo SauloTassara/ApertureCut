@@ -161,13 +161,17 @@ impl<H:ServerHandler+Clone> ServerHandler for Gateway<H>{
         if let Err(e)=self.policy.validate(&name,&mut args){return Ok(error(e));}
         // Reject stale preflights before reserving; the engine compares again on the GUI thread.
         let snap=match self.snapshot(ctx.clone(),&ledger).await{Ok(v)=>v,Err(e)=>return Ok(error(e))};
+        if snap["document"]["exportSettling"] == true {return Ok(error("previous export has no terminal result"));}
         if snap["revision"].as_str()!=Some(rev.as_str()){return Ok(error("stale document revision; inspect the open editor again"));}
         if ctx.ct.is_cancelled(){return Ok(error("cancelled before dispatch"));}
         if ledger.reserve(&op,&fingerprint)!=Reservation::New{return Ok(error("operation ledger is unavailable, full or conflicting"));}
         let req=if matches!(name.as_str(),"command_run"|"command_batch"|"media_import"){
             CallToolRequestParams::new("aperture_internal_execute").with_arguments(
                 json!({"tool":name,"arguments":args,"expected":snap["document"]["apertureGuard"]}).as_object().cloned().unwrap_or_default())
-        }else{CallToolRequestParams::new(name).with_arguments(args.as_object().cloned().unwrap_or_default())};
+        }else{
+            CallToolRequestParams::new("aperture_internal_ui").with_arguments(
+                json!({"tool":name,"arguments":args,"expected":snap["document"]["apertureGuard"]}).as_object().cloned().unwrap_or_default())
+        };
         // Keep the worker and durable ledger alive if the HTTP/stdio caller disappears.
         // The request owner cancels on drop; the worker gets a grace period to stop its job.
         let mut ctx=ctx;

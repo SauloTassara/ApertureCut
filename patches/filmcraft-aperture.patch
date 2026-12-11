@@ -846,7 +846,7 @@ index 58c439a47594f351fd82a570c5df6c14a8f55ac0..fc830ec4bd61caab0b3c76b9513bd0d7
      /// its own, as the app does: `slow` after `slow_reply` (never when `None`), anything else at
      /// once with its command id. The ids of the requests it receives are sent to the returned channel.
 diff --git a/crates/automation/src/long_job.rs b/crates/automation/src/long_job.rs
-index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..7602b063ee7c964301a1d8f258c14ba88ea23274 100644
+index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..7248919a3183dee23e2b1128fe8e0d70e7312edf 100644
 --- a/crates/automation/src/long_job.rs
 +++ b/crates/automation/src/long_job.rs
 @@ -1,19 +1,37 @@
@@ -906,15 +906,21 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..7602b063ee7c964301a1d8f258c14ba8
          if let Some(p) = params.as_object_mut() {
              p.insert("wait".into(), json!(false));
          }
-@@ -61,27 +82,34 @@ impl FilmcraftMcp {
+@@ -61,27 +82,40 @@ impl FilmcraftMcp {
              Ok(on) => on,
              Err(e) => return CallToolResult::error(vec![Content::text(e.to_string())]),
          };
 -        let start = match self.run_on(&on, id, params).await {
 +        if context.ct.is_cancelled() { return CallToolResult::error(vec![Content::text("cancelled before dispatch")]); }
++        let lease = if guard.is_some() {
++            match filmcraft_engine::aperture_export::ExportLease::reserve() {
++                Ok(lease) => Some(lease),
++                Err(error) => return CallToolResult::error(vec![Content::text(error)]),
++            }
++        } else { None };
 +        let started = if let Some(expected) = guard {
 +            match &on {
-+                On::App(b) => b.call("engine.apertureExecute", json!({"expected":expected,"command":id,"params":params})).await,
++                On::App(b) => b.call("engine.apertureExecute", json!({"expected":expected,"exportLease":lease.as_ref().map(|l| l.token()),"command":id,"params":params})).await,
 +                _ => Err(crate::AutomationError::App("guarded execution requires the open editor".into())),
 +            }
 +        } else { self.run_on(&on, id, params).await };
@@ -954,7 +960,7 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..7602b063ee7c964301a1d8f258c14ba8
                  }
                  let mut out = start;
                  if let Some(o) = out.as_object_mut() {
-@@ -97,16 +125,22 @@ impl FilmcraftMcp {
+@@ -97,16 +131,22 @@ impl FilmcraftMcp {
                  _ = tokio::time::sleep(POLL) => {}
              }
          }
@@ -983,7 +989,7 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..7602b063ee7c964301a1d8f258c14ba8
      }
  
      /// The job's `jobs.list` entry.
-@@ -116,242 +150,33 @@ impl FilmcraftMcp {
+@@ -116,242 +156,33 @@ impl FilmcraftMcp {
      }
  }
  
@@ -1040,7 +1046,12 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..7602b063ee7c964301a1d8f258c14ba8
 -        if is_export_output(name, out) && e.metadata().is_ok_and(|m| m.is_file() && m.modified().is_ok_and(|t| t >= since)) {
 -            let _ = std::fs::remove_file(e.path());
 -        }
--    }
++/// A terminal success must carry the engine's actual export report.
++pub(crate) fn terminal_report(state: &Value) -> Result<(), String> {
++    let result = &state["result"];
++    if let Some(e) = result.get("error").and_then(Value::as_str) {
++        return Err(format!("export failed: {e}"));
+     }
 -}
 -
 -/// Whether `name`, a file in the output's folder, is one the export of `out` writes.
@@ -1052,18 +1063,13 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..7602b063ee7c964301a1d8f258c14ba8
 -    let ext = p.extension().and_then(OsStr::to_str).unwrap_or_default();
 -    if name == file {
 -        return out.stills.is_none() && !is_sequence_extension(ext);
-+/// A terminal success must carry the engine's actual export report.
-+pub(crate) fn terminal_report(state: &Value) -> Result<(), String> {
-+    let result = &state["result"];
-+    if let Some(e) = result.get("error").and_then(Value::as_str) {
-+        return Err(format!("export failed: {e}"));
++    if state["finished"] != true || state["succeeded"] != true || !result["path"].as_str().is_some_and(|p| !p.is_empty()) {
++        return Err("export has no terminal report; outcome unknown".into());
      }
 -    let Some(rest) = name.strip_prefix(stem) else { return false };
 -    if let Some(sidecar) = rest.strip_prefix('.') {
 -        return sidecar.eq_ignore_ascii_case("srt") || sidecar.eq_ignore_ascii_case("vtt");
-+    if state["finished"] != true || state["succeeded"] != true || !result["path"].as_str().is_some_and(|p| !p.is_empty()) {
-+        return Err("export has no terminal report; outcome unknown".into());
-     }
+-    }
 -    // a still: an index it wrote, with exactly its digits, then the output's own extension (an
 -    // export to `a1.jpeg` writes `a1000.jpeg`, which is not a still of a short export to `a.jpeg`)
 -    let Some((width, last)) = out.stills else { return false };
@@ -1113,7 +1119,7 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..7602b063ee7c964301a1d8f258c14ba8
 -        let _ = std::fs::remove_dir_all(&dir);
 -    }
 -
-     #[test]
+-    #[test]
 -    fn numbered_files_beside_a_movie_are_kept() {
 -        let dir = std::env::temp_dir().join(format!("fc-remove-partial-movie-{}", std::process::id()));
 -        let _ = std::fs::remove_dir_all(&dir);
@@ -1135,7 +1141,7 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..7602b063ee7c964301a1d8f258c14ba8
 -        let _ = std::fs::remove_dir_all(&dir);
 -    }
 -
--    #[test]
+     #[test]
 -    fn stills_have_the_digits_and_the_range_the_export_wrote() {
 -        let dir = std::env::temp_dir().join(format!("fc-remove-partial-digits-{}", std::process::id()));
 -        let _ = std::fs::remove_dir_all(&dir);
@@ -1243,10 +1249,15 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..7602b063ee7c964301a1d8f258c14ba8
      }
  }
 diff --git a/crates/automation/src/server.rs b/crates/automation/src/server.rs
-index 81d6fafee065bcd5380fa2efd81ee7abaed925c7..8be1762b26e15dfdcabd03c391b9748c644f8b0d 100644
+index 81d6fafee065bcd5380fa2efd81ee7abaed925c7..b17620511e590ade78a8931c16f7141c6be7e2c9 100644
 --- a/crates/automation/src/server.rs
 +++ b/crates/automation/src/server.rs
-@@ -47,9 +47,6 @@ fn join_error(e: tokio::task::JoinError) -> AutomationError {
+@@ -44,12 +44,11 @@ fn join_error(e: tokio::task::JoinError) -> AutomationError {
+     }
+ }
+ 
++tokio::task_local! { static UI_GUARD: Value; }
++
  #[derive(Clone)]
  pub struct FilmcraftMcp {
      backend: Arc<Backend>,
@@ -1256,7 +1267,7 @@ index 81d6fafee065bcd5380fa2efd81ee7abaed925c7..8be1762b26e15dfdcabd03c391b9748c
      tool_router: ToolRouter<Self>,
  }
  
-@@ -212,14 +209,18 @@ fn wrap(r: Result<Value, AutomationError>) -> Result<CallToolResult, McpError> {
+@@ -212,14 +211,18 @@ fn wrap(r: Result<Value, AutomationError>) -> Result<CallToolResult, McpError> {
  
  impl FilmcraftMcp {
      pub fn headless(session: Session) -> Self {
@@ -1278,7 +1289,19 @@ index 81d6fafee065bcd5380fa2efd81ee7abaed925c7..8be1762b26e15dfdcabd03c391b9748c
      }
  
      pub async fn serve_stdio(self) -> Result<(), AutomationError> {
-@@ -479,34 +480,11 @@ impl FilmcraftMcp {
+@@ -330,7 +333,10 @@ impl FilmcraftMcp {
+ 
+     async fn ui(&self, method: &str, params: Value) -> Result<CallToolResult, McpError> {
+         match self.app().await {
+-            Ok(b) => wrap(b.call(method, params).await),
++            Ok(b) => match UI_GUARD.try_with(Clone::clone) {
++                Ok(expected) => wrap(b.call("engine.apertureUi", json!({"expected":expected,"method":method,"arguments":params})).await),
++                Err(_) => wrap(b.call(method, params).await),
++            },
+             Err(e) => Ok(fail(e)),
+         }
+     }
+@@ -479,34 +485,11 @@ impl FilmcraftMcp {
                  })
              }
              On::App(b) => {
@@ -1297,15 +1320,15 @@ index 81d6fafee065bcd5380fa2efd81ee7abaed925c7..8be1762b26e15dfdcabd03c391b9748c
 -                };
 -                if let Err(e) = self.run_on(&on, "playhead.set", json!({"seconds": sec})).await {
 -                    return Ok(fail(e));
--                }
--                let shot = self.screenshot(&b.clone(), Some("Program".into()), max).await;
--                if let Some(t) = before.get("playhead").and_then(Value::as_i64) {
--                    let _ = self.run_on(&on, "playhead.set", json!({"time": t})).await;
 +                if let Some(seconds) = p.seconds {
 +                    self.capture(&b, "engine.renderFrame", json!({"seconds":seconds, "maxSide":max}), max).await
 +                } else {
 +                    self.screenshot(&b, Some("Program".into()), max).await
                  }
+-                let shot = self.screenshot(&b.clone(), Some("Program".into()), max).await;
+-                if let Some(t) = before.get("playhead").and_then(Value::as_i64) {
+-                    let _ = self.run_on(&on, "playhead.set", json!({"time": t})).await;
+-                }
 -                // only when it changed: selecting also leaves trim mode
 -                let now = self.run_on(&on, "sequence.inspect", json!({})).await.ok();
 -                if let Some(sel) = before.get("selection").filter(|v| v.is_array())
@@ -1317,7 +1340,7 @@ index 81d6fafee065bcd5380fa2efd81ee7abaed925c7..8be1762b26e15dfdcabd03c391b9748c
              }
          }
      }
-@@ -635,6 +613,9 @@ fn folders_reply(mut folders: Value) -> Value {
+@@ -635,6 +618,9 @@ fn folders_reply(mut folders: Value) -> Value {
  
  impl FilmcraftMcp {
      async fn screenshot(&self, b: &BridgeClient, panel: Option<String>, max: u32) -> Result<CallToolResult, McpError> {
@@ -1327,7 +1350,7 @@ index 81d6fafee065bcd5380fa2efd81ee7abaed925c7..8be1762b26e15dfdcabd03c391b9748c
          // The desktop bridge needs a pathname, so use a freshly-created,
          // owner-only directory rather than exposing image bytes at a
          // predictable shared-temp filename.
-@@ -643,7 +624,8 @@ impl FilmcraftMcp {
+@@ -643,7 +629,8 @@ impl FilmcraftMcp {
              Err(e) => return Ok(fail(format!("screenshot: {e}"))),
          };
          let path = dir.path().join("screenshot.png");
@@ -1337,7 +1360,7 @@ index 81d6fafee065bcd5380fa2efd81ee7abaed925c7..8be1762b26e15dfdcabd03c391b9748c
              return Ok(fail(e));
          }
          let bytes = match tokio::fs::read(&path).await {
-@@ -701,6 +683,61 @@ impl ServerHandler for FilmcraftMcp {
+@@ -701,6 +688,73 @@ impl ServerHandler for FilmcraftMcp {
          request: rmcp::model::CallToolRequestParams,
          context: rmcp::service::RequestContext<rmcp::RoleServer>,
      ) -> Result<rmcp::model::CallToolResponse, McpError> {
@@ -1349,6 +1372,18 @@ index 81d6fafee065bcd5380fa2efd81ee7abaed925c7..8be1762b26e15dfdcabd03c391b9748c
 +                Err(e) => fail(e),
 +            };
 +            return Ok(reply.into());
++        }
++        if request.name == "aperture_internal_ui" {
++            let envelope = Value::Object(request.arguments.unwrap_or_default());
++            let tool = envelope["tool"].as_str().unwrap_or_default();
++            if !matches!(tool, "ui_control" | "ui_key" | "ui_drag" | "ui_click" | "ui_type") {
++                return Ok(fail("unknown guarded UI tool").into());
++            }
++            let Some(arguments) = envelope["arguments"].as_object() else { return Ok(fail("invalid arguments").into()) };
++            let req = rmcp::model::CallToolRequestParams::new(tool.to_owned()).with_arguments(arguments.clone());
++            if let Some(m) = self.unknown_arg(tool, Some(arguments)) { return Err(McpError::invalid_params(m,None)); }
++            let tcc = rmcp::handler::server::tool::ToolCallContext::new(self, req, context);
++            return UI_GUARD.scope(envelope["expected"].clone(),self.tool_router.call(tcc)).await;
 +        }
 +        if request.name == "aperture_internal_execute" {
 +            let a = Value::Object(request.arguments.unwrap_or_default());
@@ -1440,6 +1475,92 @@ index 7f34a4024b29baac10c1f3512426e0204899edc3..e6e0aa73af4008c9f7ca6edb035a9179
                              let img = image::RgbaImage::from_pixel(1, 1, image::Rgba([shade, 0, 0, 255]));
                              img.save(req["params"]["path"].as_str().unwrap()).unwrap();
                              Value::Null
+diff --git a/crates/engine/src/aperture_export.rs b/crates/engine/src/aperture_export.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..85aea03083f330ef2ab1c3654dbb6f8b171f2bfb
+--- /dev/null
++++ b/crates/engine/src/aperture_export.rs
+@@ -0,0 +1,80 @@
++//! Ownership across the private loopback bridge. The gateway and GUI live
++//! in the same editor process. Register before dispatch so losing the start
++//! reply cannot lose the worker's cancellation handle.
++use crate::Job;
++use std::sync::{Mutex, atomic::{AtomicU64, Ordering}};
++
++struct Entry {
++    token: u64,
++    job: Option<Job>,
++}
++
++static ENTRY: Mutex<Option<Entry>> = Mutex::new(None);
++static NEXT: AtomicU64 = AtomicU64::new(1);
++
++pub struct ExportLease(u64);
++
++fn unfinished(entry: &Entry) -> bool {
++    entry.job.as_ref().is_none_or(|job| job.result.lock().unwrap_or_else(|e| e.into_inner()).is_none())
++}
++
++pub fn busy() -> bool {
++    ENTRY.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(unfinished)
++}
++
++impl ExportLease {
++    pub fn reserve() -> Result<Self, String> {
++        let mut slot = ENTRY.lock().map_err(|_| "export ownership unavailable")?;
++        if slot.as_ref().is_some_and(unfinished) {
++            return Err("previous export has no terminal result".into());
++        }
++        let token = NEXT.fetch_add(1, Ordering::Relaxed);
++        *slot = Some(Entry { token, job: None });
++        Ok(Self(token))
++    }
++
++    pub fn token(&self) -> u64 { self.0 }
++
++    /// Only the request registered in this process can start a guarded export.
++    pub fn launch<T>(token: u64, start: impl FnOnce() -> Result<(T, Job), String>) -> Result<T, String> {
++        let mut slot = ENTRY.lock().map_err(|_| "export ownership unavailable")?;
++        let entry = slot.as_mut().filter(|e| e.token == token && e.job.is_none())
++            .ok_or("export start expired or already executed")?;
++        let (value, job) = start()?;
++        entry.job = Some(job);
++        Ok(value)
++    }
++}
++
++impl Drop for ExportLease {
++    fn drop(&mut self) {
++        let mut slot = ENTRY.lock().unwrap_or_else(|e| e.into_inner());
++        if let Some(entry) = slot.as_ref().filter(|e| e.token == self.0) {
++            if let Some(job) = entry.job.as_ref().filter(|_| unfinished(entry)) {
++                job.progress.cancel.store(true, Ordering::Relaxed);
++            } else {
++                *slot = None;
++            }
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn lost_start_reply_cancels_only_owned_job_and_waits_for_terminal() {
++        let lease = ExportLease::reserve().unwrap();
++        let job = Job::new(42, "synthetic".into(), crate::JobKind::Export);
++        let token = lease.token();
++        ExportLease::launch(token, || Ok(((), job.clone()))).unwrap();
++        drop(lease);
++        assert!(job.progress.cancel.load(Ordering::Relaxed));
++        assert!(ExportLease::reserve().is_err());
++        *job.result.lock().unwrap() = Some(Err("cancelled".into()));
++        let next = ExportLease::reserve().unwrap();
++        assert!(ExportLease::launch(token, || -> Result<((), Job), String> { panic!("late dispatch") }).is_err());
++        drop(next);
++    }
++}
 diff --git a/crates/engine/src/commands.rs b/crates/engine/src/commands.rs
 index db30fcfd2df61dc8aede7cf84bb6ed1f6368f9ad..805290fa53abaac79fceb44745a537bd60f53785 100644
 --- a/crates/engine/src/commands.rs
@@ -1635,10 +1756,10 @@ index 903d13641eae4e0f64760b197f0eaa003a6d0c96..4bb044d4e7370135ab569fa8163082d9
  fn import_replace_starts_from_an_empty_project() {
      let dir = tmp_dir("import-replace");
 diff --git a/crates/engine/src/lib.rs b/crates/engine/src/lib.rs
-index e2b6107d2e0cf724756aa47ea23c495933fcf488..60c8703062791f7398a3052facbc29da56c4bcd2 100644
+index e2b6107d2e0cf724756aa47ea23c495933fcf488..e91f8503d2aab45a8502535a84c9027fd737ad94 100644
 --- a/crates/engine/src/lib.rs
 +++ b/crates/engine/src/lib.rs
-@@ -746,6 +746,7 @@ impl Job {
+@@ -746,11 +746,14 @@ impl Job {
              "total": self.progress.total.load(Ordering::Relaxed),
              "status": self.progress.status.lock().unwrap_or_else(|e| e.into_inner()).clone(),
              "finished": res.is_some(),
@@ -1646,7 +1767,14 @@ index e2b6107d2e0cf724756aa47ea23c495933fcf488..60c8703062791f7398a3052facbc29da
              "result": match res { Some(Ok(r)) => serde_json::to_value(r).unwrap_or_default(), Some(Err(e)) => serde_json::json!({"error": e}), None => Value::Null },
          })
      }
-@@ -998,6 +999,23 @@ impl Session {
+ }
+ 
++pub mod aperture_export;
++
+ impl Default for Session {
+     fn default() -> Self {
+         Self::new(Arc::new(FsServices))
+@@ -998,6 +1001,23 @@ impl Session {
          self.revision != self.saved_revision
      }
  
@@ -1837,11 +1965,53 @@ index 56510237e90d041205ca9c9fa1ab57f077993770..dc245c7b27ffbe077eb5d55f1d851a55
 +        std::fs::remove_dir_all(&dir).unwrap();
 +    }
 +}
+diff --git a/crates/ui-egui/src/app/control.rs b/crates/ui-egui/src/app/control.rs
+index 3ba92ae3bb5a8ac0ebca00ab9a069421cf7c378f..3081c111af969d30a04e753d7cdb713a55517119 100644
+--- a/crates/ui-egui/src/app/control.rs
++++ b/crates/ui-egui/src/app/control.rs
+@@ -62,8 +62,14 @@ impl FilmcraftApp {
+         host.keep_access_trees();
+         self.answer_resizes(ctx);
+         while self.resizes.is_empty()
+-            && let Some(req) = channel.next_request()
++            && let Some(mut req) = channel.next_request()
+         {
++            if req.method == "engine.apertureUi" {
++                if let Err(e) = self.admit_aperture_ui(&mut req) {
++                    let _ = req.reply.send(json!({"ok":false,"error":e}));
++                    continue;
++                }
++            }
+             if req.method.starts_with("ui.") {
+                 self.raise_for_control(ctx);
+             }
+@@ -99,6 +105,21 @@ impl FilmcraftApp {
+         self.control = Some(channel);
+     }
+ 
++    pub(crate) fn admit_aperture_ui(&self, req: &mut ControlRequest) -> Result<(), String> {
++        self.session.aperture_check_guard(&req.params["expected"]).map_err(|e| e.to_string())?;
++        if filmcraft_engine::aperture_export::busy() { return Err("previous export has no terminal result".into()); }
++        let method = req.params["method"].as_str().ok_or("missing UI method")?;
++        if method.starts_with("engine.aperture") || method == "engine.renderFrame" { return Err("private editor method".into()); }
++        let args = &req.params["arguments"];
++        if matches!(method, "engine.execute" | "ui.menu.invoke") &&
++            args.get("command").or(args.get("id")).and_then(Value::as_str) == Some("file.exportMedia") {
++            return Err("use command_run for tracked export".into());
++        }
++        req.method = method.to_owned();
++        req.params = req.params["arguments"].take();
++        Ok(())
++    }
++
+     /// The end of every UI pass: answer the input waiters once the pass consumed the last
+     /// injected step, and count and issue screenshots. A pass egui will discard and run again in
+     /// the same frame neither counts toward a screenshot's settling nor issues one: its layout is
 diff --git a/crates/ui-egui/src/control.rs b/crates/ui-egui/src/control.rs
-index 61984ca09718931f216799b42b0bdfb0beaf7b8f..81ea05601b6c9ff943124f8d799b91da42bc3634 100644
+index 61984ca09718931f216799b42b0bdfb0beaf7b8f..ea07918f9261ab8135728e3b58c9d4f441c10bc5 100644
 --- a/crates/ui-egui/src/control.rs
 +++ b/crates/ui-egui/src/control.rs
-@@ -645,6 +645,56 @@ pub fn handle(app: &mut FilmcraftApp, ctx: &egui::Context, req: &ControlRequest)
+@@ -645,6 +645,66 @@ pub fn handle(app: &mut FilmcraftApp, ctx: &egui::Context, req: &ControlRequest)
      let p = &req.params;
      let s = |k: &str| p.get(k).and_then(Value::as_str);
      match req.method.as_str() {
@@ -1855,7 +2025,7 @@ index 61984ca09718931f216799b42b0bdfb0beaf7b8f..81ea05601b6c9ff943124f8d799b91da
 +                    None => Value::Null,
 +                };
 +                let guard = app.session.aperture_guard().map_err(|e|e.to_string())?;
-+                Ok(json!({"project":project,"sequence":sequence,"apertureGuard":guard}))
++                Ok(json!({"project":project,"sequence":sequence,"apertureGuard":guard,"exportSettling":filmcraft_engine::aperture_export::busy()}))
 +            })();
 +            Reply::from_result(r)
 +        }
@@ -1868,6 +2038,7 @@ index 61984ca09718931f216799b42b0bdfb0beaf7b8f..81ea05601b6c9ff943124f8d799b91da
 +                app.engine_call = false;
 +                result
 +            };
++            if p.get("exportLease").is_none() && filmcraft_engine::aperture_export::busy() { return err("previous export has no terminal result"); }
 +            if let Some(steps) = p.get("steps").and_then(Value::as_array) {
 +                if steps.is_empty() || steps.len() > 50 || steps.iter().any(|st| {
 +                    st["id"].as_str().is_none_or(|id| id == "file.exportMedia")
@@ -1893,12 +2064,21 @@ index 61984ca09718931f216799b42b0bdfb0beaf7b8f..81ea05601b6c9ff943124f8d799b91da
 +            if id == "file.exportMedia" && params["wait"] != false {
 +                return err("guarded export must be started as a background job");
 +            }
++            if id == "file.exportMedia" {
++                let Some(token) = p["exportLease"].as_u64() else { return err("missing export ownership") };
++                return Reply::from_result(filmcraft_engine::aperture_export::ExportLease::launch(token, || {
++                    let result = run(app,id,params)?;
++                    let id = result["job"].as_u64().ok_or("export did not return a job")?;
++                    let job = app.session.jobs.iter().find(|job| job.id == id).cloned().ok_or("export job missing")?;
++                    Ok((result, job))
++                }));
++            }
 +            Reply::from_result(run(app,id,params))
 +        }
          "engine.execute" | "ui.menu.invoke" => {
              let Some(id) = s("command").or(s("id")) else { return err("missing `command`") };
              let params = p.get("params").cloned().unwrap_or(json!({}));
-@@ -655,6 +705,20 @@ pub fn handle(app: &mut FilmcraftApp, ctx: &egui::Context, req: &ControlRequest)
+@@ -655,6 +715,20 @@ pub fn handle(app: &mut FilmcraftApp, ctx: &egui::Context, req: &ControlRequest)
              app.engine_call = false;
              Reply::from_result(r)
          }
@@ -1933,10 +2113,10 @@ index d139b73ed9a35e5ee579c5070a8a6b8264ee5878..9e2d2f94cc1bce0c7aa30d7d9feda41a
      }
  }
 diff --git a/crates/ui-egui/src/panels/settings.rs b/crates/ui-egui/src/panels/settings.rs
-index 073187ba53ce1697f14dfbba187bb0575877dd9d..ca8ed5656def62aa926e4a2d20f54a3cc1f29719 100644
+index 073187ba53ce1697f14dfbba187bb0575877dd9d..0b9cddff07f6c4de62252f9752abaeff22304570 100644
 --- a/crates/ui-egui/src/panels/settings.rs
 +++ b/crates/ui-egui/src/panels/settings.rs
-@@ -1123,6 +1123,20 @@ mod tests {
+@@ -1123,6 +1123,34 @@ mod tests {
          FilmcraftApp::new(filmcraft_engine::Session::default(), &egui::Context::default())
      }
  
@@ -1952,6 +2132,20 @@ index 073187ba53ce1697f14dfbba187bb0575877dd9d..ca8ed5656def62aa926e4a2d20f54a3c
 +        let craft::automation::Reply::Done(reply)=crate::control::handle(&mut app,&ctx,&req) else{panic!("no reply")};
 +        assert_eq!(reply["ok"],false,"{reply}");
 +        assert_eq!(app.session.revision,before);
++    }
++
++    #[test]
++    fn aperture_atomic_guard_checks_ui_before_input_admission() {
++        let mut app = app();
++        let expected = app.session.aperture_guard().unwrap();
++        let request = |guard| crate::control::ControlRequest::new("engine.apertureUi",
++            json!({"expected":guard,"method":"ui.resize","arguments":{"width":640}})).0;
++        let mut valid = request(expected.clone());
++        app.admit_aperture_ui(&mut valid).unwrap();
++        assert_eq!(valid.method, "ui.resize");
++        assert_eq!(valid.params["width"], 640);
++        app.session.execute("file.newBin",json!({"name":"manual"})).unwrap();
++        assert!(app.admit_aperture_ui(&mut request(expected)).is_err());
 +    }
 +
      /// An agent can't let itself in: a request over the agent link or `--control` (both run through
