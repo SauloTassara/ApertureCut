@@ -36,6 +36,9 @@ impl<H:ServerHandler+Clone> Gateway<H>{
     pub fn with_ledger(inner:H,policy:Policy,ledger:Ledger)->Self{Self{inner,policy,ledger:Arc::new(Mutex::new(ledger)),active:Default::default(),deadline:Duration::from_secs(600)}}
     /// Override the dispatch deadline for deterministic regression tests.
     pub fn with_deadline(mut self, deadline:Duration)->Self{self.deadline=deadline;self}
+    fn receipt_scope(&self) -> String {
+        receipts::digest(&json!({"access":self.policy.access,"roots":self.policy.roots()}))
+    }
     async fn snapshot(&self,ctx:RequestContext<RoleServer>,ledger:&Ledger)->Result<Value,String>{
         let result=self.inner.call_tool(CallToolRequestParams::new("aperture_internal_snapshot"),ctx).await.map_err(|e|e.to_string())?;
         let CallToolResponse::Complete(r)=result else{return Err("editor did not return a complete document snapshot".into());};
@@ -130,7 +133,12 @@ impl<H:ServerHandler+Clone> ServerHandler for Gateway<H>{
         if name=="premiere_snapshot"{return Ok(match self.snapshot(ctx,&ledger).await{Ok(mut v)=>{if let Some(d)=v["document"].as_object_mut(){d.remove("apertureGuard");}result(v)},Err(e)=>error(e)});}
         if name=="premiere_receipt"{
             let id=args["operation_id"].as_str().unwrap_or("");
-            return Ok(match ledger.get(id){Some(r)=>result(json!(r)),None=>result(json!({"operation_id":id,"outcome":"not_found_in_journal","session":ledger.session()}))});
+            return Ok(match ledger.get(id){Some(mut r)=>{
+                if self.policy.access != crate::policy::Access::Full && r.scope.as_deref() != Some(&self.receipt_scope()) {
+                    r.result=None;
+                }
+                result(json!(r))
+            },None=>result(json!({"operation_id":id,"outcome":"not_found_in_journal","session":ledger.session()}))});
         }
         if name.starts_with("aperture_internal_")||!self.policy.can_list(&name){return Ok(error("tool disabled by local operator policy"));}
         if self.policy.read_only(&name){
@@ -164,7 +172,7 @@ impl<H:ServerHandler+Clone> ServerHandler for Gateway<H>{
         if snap["document"]["exportSettling"] == true {return Ok(error("previous export has no terminal result"));}
         if snap["revision"].as_str()!=Some(rev.as_str()){return Ok(error("stale document revision; inspect the open editor again"));}
         if ctx.ct.is_cancelled(){return Ok(error("cancelled before dispatch"));}
-        if ledger.reserve(&op,&fingerprint)!=Reservation::New{return Ok(error("operation ledger is unavailable, full or conflicting"));}
+        if ledger.reserve_scoped(&op,&fingerprint,Some(self.receipt_scope()))!=Reservation::New{return Ok(error("operation ledger is unavailable, full or conflicting"));}
         let req=if matches!(name.as_str(),"command_run"|"command_batch"|"media_import"){
             CallToolRequestParams::new("aperture_internal_execute").with_arguments(
                 json!({"tool":name,"arguments":args,"expected":snap["document"]["apertureGuard"]}).as_object().cloned().unwrap_or_default())

@@ -12,6 +12,8 @@ pub enum Outcome { Pending, Complete, Unknown }
 pub struct Receipt {
     pub operation_id:String,
     pub fingerprint:String,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub scope:Option<String>,
     pub outcome:Outcome,
     pub result:Option<Value>,
 }
@@ -160,11 +162,14 @@ impl Ledger{
     pub fn revision(&self,state:&Value)->String{format!("{}:{}",self.session,digest(state))}
     pub fn get(&self,id:&str)->Option<Receipt>{self.receipts.get(id).cloned()}
     pub fn reserve(&mut self,id:&str,fingerprint:&str)->Reservation{
+        self.reserve_scoped(id,fingerprint,None)
+    }
+    pub fn reserve_scoped(&mut self,id:&str,fingerprint:&str,scope:Option<String>)->Reservation{
         if let Some(r)=self.receipts.get(id){
             return if r.fingerprint==fingerprint {Reservation::Existing}else{Reservation::Conflict};
         }
         if self.reserved_this_session>=10_000{return Reservation::Full;}
-        if self.record(Receipt{operation_id:id.to_owned(),fingerprint:fingerprint.to_owned(),outcome:Outcome::Pending,result:None}).is_err() {return Reservation::StorageError;}
+        if self.record(Receipt{operation_id:id.to_owned(),fingerprint:fingerprint.to_owned(),scope,outcome:Outcome::Pending,result:None}).is_err() {return Reservation::StorageError;}
         self.reserved_this_session+=1;
         Reservation::New
     }
@@ -245,7 +250,7 @@ mod tests{
     fn complete_json_without_commit_newline_is_uncommitted() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("journal");
-        let record=Receipt{operation_id:"torn-operation".into(),fingerprint:"a".into(),outcome:Outcome::Pending,result:None};
+        let record=Receipt{operation_id:"torn-operation".into(),fingerprint:"a".into(),scope:None,outcome:Outcome::Pending,result:None};
         std::fs::write(&path,serde_json::to_vec(&record).unwrap()).unwrap();
         let ledger=Ledger::open(&path).unwrap();
         assert!(ledger.get("torn-operation").is_none());

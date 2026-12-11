@@ -108,6 +108,7 @@ async fn two_clients_share_receipts_and_stale_guard(){
     assert_eq!(r["isError"],true);assert_eq!(count.load(Ordering::SeqCst),1);
     let receipt=data(&tool(&app,6,"premiere_receipt",json!({"operation_id":"synthetic-edit-1"})).await);
     assert_eq!(receipt["outcome"],"complete");
+    assert!(receipt["result"].is_object());
 }
 #[tokio::test]
 async fn uncertain_application_result_is_not_replayed(){
@@ -212,4 +213,21 @@ async fn closed_http_socket_cancels_dispatched_work() {
         while !editor.cancelled.load(Ordering::SeqCst) { tokio::time::sleep(Duration::from_millis(10)).await; }
     }).await.expect("disconnected request still owns a running mutation");
     server.abort();
+}
+
+#[tokio::test]
+async fn restricted_receipt_lookup_preserves_status_without_legacy_body() {
+    use aperture_native::receipts::{Ledger, Outcome, Reservation};
+    let mut ledger = Ledger::new();
+    assert_eq!(ledger.reserve("historical-op", "fingerprint"), Reservation::New);
+    ledger.finish("historical-op", Outcome::Complete, Some(json!({"old":"result"}))).unwrap();
+    assert_eq!(ledger.reserve_scoped("previous-full", "fingerprint", Some("previous scope".into())), Reservation::New);
+    ledger.finish("previous-full", Outcome::Complete, Some(json!({"previous":"scope result"}))).unwrap();
+    let gateway = Gateway::with_ledger(MockEditor::default(), Policy::new(Access::Inspect, vec![]).unwrap(), ledger);
+    let app = router(gateway, GatewayConfig { port:19790, bearer:TOKEN.into() }, CancellationToken::new()).unwrap();
+    for id in ["historical-op", "previous-full"] {
+        let receipt = data(&tool(&app, 1, "premiere_receipt", json!({"operation_id":id})).await);
+        assert_eq!(receipt["outcome"], "complete");
+        assert!(receipt["result"].is_null());
+    }
 }
