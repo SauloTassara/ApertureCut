@@ -108,10 +108,17 @@ func configure() throws {
     s.tunnelId = tunnel.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
     if !key.stringValue.isEmpty { s.runtimeKey = key.stringValue }
     if s.tunnelEnabled && (s.tunnelId.isEmpty || s.runtimeKey.isEmpty) { throw ConfigError.invalid }
+    // Resolve only directories explicitly approved by the local operator.
+    // The Rust gateway still rejects symlinks in all agent-supplied paths.
+    var resolvedRoots: [String] = []
     for path in s.approvedRoots {
         var isDir: ObjCBool = false
         guard path.hasPrefix("/"), path != "/", FileManager.default.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue else { throw ConfigError.invalid }
+        let resolved = URL(fileURLWithPath: path, isDirectory: true).resolvingSymlinksInPath().standardizedFileURL.path
+        guard resolved != "/", FileManager.default.fileExists(atPath: resolved, isDirectory: &isDir), isDir.boolValue else { throw ConfigError.invalid }
+        if !resolvedRoots.contains(resolved) { resolvedRoots.append(resolved) }
     }
+    s.approvedRoots = resolvedRoots
     if s.localEnabled && (s.access == "full" || s.tunnelEnabled) {
         let c = NSAlert(); c.messageText = "Confirm agent access"
         c.informativeText = s.access == "full" ? "Full access is powerful. Agents can edit projects and use the editor's file operations. Enabling the tunnel allows authorized remote clients to use the selected access." : "Allow your authorized OpenAI workspace to access the open editor through the official tunnel."

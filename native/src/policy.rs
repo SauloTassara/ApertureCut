@@ -175,13 +175,33 @@ mod tests{
         assert!(p.validate("command_run",&mut json!({"id":"effects.setParam","params":{"path":"outside"}})).is_err());
     }
     #[test]fn imports_are_scoped_and_exports_no_overwrite(){
-        let d=tempfile::tempdir().unwrap();let a=d.path().join("approved");let b=d.path().join("approved-other");
+        let d=tempfile::tempdir().unwrap();let base=d.path().canonicalize().unwrap();let a=base.join("approved");let b=base.join("approved-other");
         fs::create_dir(&a).unwrap();fs::create_dir(&b).unwrap();
         let inside=a.join("clip.mp4");let outside=b.join("clip.mp4");fs::write(&inside,b"test").unwrap();fs::write(&outside,b"test").unwrap();
         let p=Policy::new(Access::Project,vec![a.clone()]).unwrap();
         assert!(p.existing_media(&inside).is_ok());assert!(p.existing_media(&outside).is_err());
         assert!(p.new_output(&inside).is_err());assert!(p.new_output(&a.join("new.mov")).is_ok());
         assert!(p.new_output(&b.join("new.mov")).is_err());
+    }
+    #[cfg(unix)]
+    #[test]fn symlinks_inside_approved_folders_stay_rejected(){
+        use std::os::unix::fs::symlink;
+        let d=tempfile::tempdir().unwrap();
+        let base=d.path().canonicalize().unwrap();
+        let root=base.join("approved");let outside=base.join("outside");
+        fs::create_dir(&root).unwrap();fs::create_dir(&outside).unwrap();
+        fs::write(outside.join("outside.mp4"),b"synthetic").unwrap();
+        fs::write(root.join("inside.mp4"),b"synthetic").unwrap();
+        symlink(outside.join("outside.mp4"),root.join("escape.mp4")).unwrap();
+        symlink(root.join("inside.mp4"),root.join("alias.mp4")).unwrap();
+        symlink(&outside,root.join("escape-dir")).unwrap();
+        let p=Policy::new(Access::Project,vec![root.clone()]).unwrap();
+        assert!(p.existing_media(&root.join("inside.mp4")).is_ok());
+        assert!(p.existing_media(&root.join("escape.mp4")).is_err());
+        assert!(p.existing_media(&root.join("alias.mp4")).is_err());
+        assert!(p.existing_media(&root.join("escape-dir/outside.mp4")).is_err());
+        assert!(p.new_output(&root.join("escape-dir/new.mov")).is_err());
+        assert!(Policy::new(Access::Project,vec![root.join("escape-dir")]).is_err());
     }
     #[test]fn full_is_explicit_not_implicit(){
         let p=Policy::new(Access::Full,vec![]).unwrap();assert!(p.can_list("ui_control"));
