@@ -1,8 +1,8 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..b736cc9aed1aafe0258e0c5bac76c99f876874f3 100644
+index 800dc8c356408d1b5efd81d7f336a18fd23aa929..fd072d8aa5635648759935e882e7378b59768e6f 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -308,6 +308,24 @@ version = "1.0.104"
+@@ -308,6 +308,26 @@ version = "1.0.104"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
  
@@ -11,7 +11,9 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..b736cc9aed1aafe0258e0c5bac76c99f
 +version = "0.1.0"
 +dependencies = [
 + "axum",
++ "base64 0.23.1",
 + "getrandom 0.4.3",
++ "png 0.18.1",
 + "reqwest",
 + "rmcp",
 + "serde",
@@ -27,7 +29,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..b736cc9aed1aafe0258e0c5bac76c99f
  [[package]]
  name = "arbitrary"
  version = "1.5.0"
-@@ -599,6 +617,58 @@ dependencies = [
+@@ -599,6 +619,58 @@ dependencies = [
   "v_frame",
  ]
  
@@ -86,7 +88,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..b736cc9aed1aafe0258e0c5bac76c99f
  [[package]]
  name = "base16ct"
  version = "0.2.0"
-@@ -3743,11 +3813,13 @@ dependencies = [
+@@ -3863,11 +3935,13 @@ dependencies = [
  name = "filmcraft"
  version = "0.21.1"
  dependencies = [
@@ -100,7 +102,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..b736cc9aed1aafe0258e0c5bac76c99f
   "filmcraft-engine",
   "filmcraft-export",
   "filmcraft-format",
-@@ -3760,8 +3832,11 @@ dependencies = [
+@@ -3880,8 +3954,11 @@ dependencies = [
   "log",
   "objc2-foundation 0.3.2",
   "rfd",
@@ -112,7 +114,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..b736cc9aed1aafe0258e0c5bac76c99f
   "winresource",
   "winsafe",
  ]
-@@ -3975,6 +4050,7 @@ dependencies = [
+@@ -4100,6 +4177,7 @@ dependencies = [
   "serde_json",
   "thiserror 2.0.21",
   "web-time",
@@ -120,7 +122,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..b736cc9aed1aafe0258e0c5bac76c99f
  ]
  
  [[package]]
-@@ -5130,12 +5206,41 @@ dependencies = [
+@@ -5267,12 +5345,41 @@ dependencies = [
   "itoa",
  ]
  
@@ -162,7 +164,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..b736cc9aed1aafe0258e0c5bac76c99f
  [[package]]
  name = "hybrid-array"
  version = "0.4.15"
-@@ -5145,6 +5250,51 @@ dependencies = [
+@@ -5282,6 +5389,51 @@ dependencies = [
   "typenum",
  ]
  
@@ -214,7 +216,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..b736cc9aed1aafe0258e0c5bac76c99f
  [[package]]
  name = "iana-time-zone"
  version = "0.1.65"
-@@ -5959,6 +6109,12 @@ version = "0.2.3"
+@@ -6096,6 +6248,12 @@ version = "0.2.3"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "fc04a4c58212d57930a24bf47d3fa87485264a3a054e9c10e042eb373573ad3c"
  
@@ -227,7 +229,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..b736cc9aed1aafe0258e0c5bac76c99f
  [[package]]
  name = "maybe-owned"
  version = "0.3.4"
-@@ -6020,6 +6176,12 @@ dependencies = [
+@@ -6157,6 +6315,12 @@ dependencies = [
   "autocfg",
  ]
  
@@ -240,7 +242,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..b736cc9aed1aafe0258e0c5bac76c99f
  [[package]]
  name = "minimal-lexical"
  version = "0.2.1"
-@@ -7979,6 +8141,40 @@ version = "1.1.0"
+@@ -8116,6 +8280,40 @@ version = "1.1.0"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
  
@@ -281,7 +283,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..b736cc9aed1aafe0258e0c5bac76c99f
  [[package]]
  name = "resvg"
  version = "0.48.1"
-@@ -8060,19 +8256,30 @@ version = "3.6.0"
+@@ -8197,19 +8395,30 @@ version = "3.6.0"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "ceb42e9e47443cd83a834dea57b5816d35481417bae72ade5dc5615c59122e26"
  dependencies = [
@@ -312,7 +314,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..b736cc9aed1aafe0258e0c5bac76c99f
   "tracing",
   "uuid",
  ]
-@@ -8510,6 +8717,17 @@ dependencies = [
+@@ -8647,6 +8856,17 @@ dependencies = [
   "zmij",
  ]
  
@@ -330,7 +332,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..b736cc9aed1aafe0258e0c5bac76c99f
  [[package]]
  name = "serde_repr"
  version = "0.1.21"
-@@ -8530,6 +8748,18 @@ dependencies = [
+@@ -8667,6 +8887,18 @@ dependencies = [
   "serde_core",
  ]
  
@@ -347,9 +349,9 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..b736cc9aed1aafe0258e0c5bac76c99f
 +]
 +
  [[package]]
- name = "sha2"
- version = "0.10.9"
-@@ -8809,6 +9039,19 @@ dependencies = [
+ name = "sha1"
+ version = "0.11.0"
+@@ -8957,6 +9189,19 @@ dependencies = [
   "unicode-segmentation",
  ]
  
@@ -369,7 +371,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..b736cc9aed1aafe0258e0c5bac76c99f
  [[package]]
  name = "stable_deref_trait"
  version = "1.2.1"
-@@ -9271,6 +9514,15 @@ dependencies = [
+@@ -9419,6 +9664,15 @@ dependencies = [
   "unicode-ident",
  ]
  
@@ -385,7 +387,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..b736cc9aed1aafe0258e0c5bac76c99f
  [[package]]
  name = "synstructure"
  version = "0.14.0"
-@@ -9549,6 +9801,7 @@ dependencies = [
+@@ -9697,6 +9951,7 @@ dependencies = [
   "libc",
   "mio",
   "pin-project-lite",
@@ -393,7 +395,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..b736cc9aed1aafe0258e0c5bac76c99f
   "socket2",
   "tokio-macros",
   "windows-sys 0.61.2",
-@@ -9565,6 +9818,17 @@ dependencies = [
+@@ -9713,6 +9968,17 @@ dependencies = [
   "syn 3.0.6",
  ]
  
@@ -411,7 +413,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..b736cc9aed1aafe0258e0c5bac76c99f
  [[package]]
  name = "tokio-util"
  version = "0.7.19"
-@@ -9633,6 +9897,53 @@ version = "1.1.3+spec-1.1.0"
+@@ -9781,6 +10047,53 @@ version = "1.1.3+spec-1.1.0"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "06bdbd8cfc056b8d2e2e85f29b56a3bdbecb527cef81eb39e3e7b98af4652770"
  
@@ -465,7 +467,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..b736cc9aed1aafe0258e0c5bac76c99f
  [[package]]
  name = "tracing"
  version = "0.1.44"
-@@ -9676,6 +9987,12 @@ dependencies = [
+@@ -9824,6 +10137,12 @@ dependencies = [
   "petgraph",
  ]
  
@@ -478,7 +480,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..b736cc9aed1aafe0258e0c5bac76c99f
  [[package]]
  name = "type-map"
  version = "0.5.1"
-@@ -9978,6 +10295,15 @@ dependencies = [
+@@ -10126,6 +10445,15 @@ dependencies = [
   "winapi-util",
  ]
  
@@ -494,7 +496,7 @@ index 6b8cd42ae3299faf8f5c209a84e204cba08205a4..b736cc9aed1aafe0258e0c5bac76c99f
  [[package]]
  name = "wasi"
  version = "0.11.1+wasi-snapshot-preview1"
-@@ -10049,6 +10375,19 @@ dependencies = [
+@@ -10197,6 +10525,19 @@ dependencies = [
   "unicode-ident",
  ]
  
@@ -1858,7 +1860,7 @@ index 0000000000000000000000000000000000000000..85aea03083f330ef2ab1c3654dbb6f8b
 +    }
 +}
 diff --git a/crates/engine/src/commands.rs b/crates/engine/src/commands.rs
-index db30fcfd2df61dc8aede7cf84bb6ed1f6368f9ad..c27048f5d4180f9f8db9df76fc8d2ca088b94a30 100644
+index c1ea364846ca3881630558c493c2c7b6f4413445..37d48da983b50a1646dc116c1dc11725dbddbd9b 100644
 --- a/crates/engine/src/commands.rs
 +++ b/crates/engine/src/commands.rs
 @@ -1179,9 +1179,18 @@ fn import_paths(
@@ -2234,10 +2236,10 @@ index 903d13641eae4e0f64760b197f0eaa003a6d0c96..4bb044d4e7370135ab569fa8163082d9
  fn import_replace_starts_from_an_empty_project() {
      let dir = tmp_dir("import-replace");
 diff --git a/crates/engine/src/lib.rs b/crates/engine/src/lib.rs
-index e2b6107d2e0cf724756aa47ea23c495933fcf488..e91f8503d2aab45a8502535a84c9027fd737ad94 100644
+index 9fb39276d5f51d1950a4269190c09b95c0dd47ce..577fdf4b52f7761708f2284c49a3dc587c5a80dc 100644
 --- a/crates/engine/src/lib.rs
 +++ b/crates/engine/src/lib.rs
-@@ -746,11 +746,14 @@ impl Job {
+@@ -749,11 +749,14 @@ impl Job {
              "total": self.progress.total.load(Ordering::Relaxed),
              "status": self.progress.status.lock().unwrap_or_else(|e| e.into_inner()).clone(),
              "finished": res.is_some(),
@@ -2252,7 +2254,7 @@ index e2b6107d2e0cf724756aa47ea23c495933fcf488..e91f8503d2aab45a8502535a84c9027f
  impl Default for Session {
      fn default() -> Self {
          Self::new(Arc::new(FsServices))
-@@ -998,6 +1001,23 @@ impl Session {
+@@ -1001,6 +1004,23 @@ impl Session {
          self.revision != self.saved_revision
      }
  
@@ -2331,7 +2333,7 @@ index 2e43d0934944201c3b3dd0efc294a88894e4b382..a956600797b2d9abb5941aab117c2bb1
              validate_range(range)?;
          }
 diff --git a/crates/export/src/lib.rs b/crates/export/src/lib.rs
-index db12ac73a87f8d30893452edb2bacc5f4e0e1394..8e912fb05f207fb21b19b194ed0115ee2d9e3a4b 100644
+index ad14ad6a6b30670c6d8727970455f7bc310f892c..1127368a1ec77f9edcd0164a5fbb9393b1690a82 100644
 --- a/crates/export/src/lib.rs
 +++ b/crates/export/src/lib.rs
 @@ -64,7 +64,7 @@ use encoders::{aac_factory, h264_factory};
@@ -2877,10 +2879,10 @@ index 3ba92ae3bb5a8ac0ebca00ab9a069421cf7c378f..883dbe1faef3234f71c02418ccd7ecc5
      /// injected step, and count and issue screenshots. A pass egui will discard and run again in
      /// the same frame neither counts toward a screenshot's settling nor issues one: its layout is
 diff --git a/crates/ui-egui/src/control.rs b/crates/ui-egui/src/control.rs
-index 61984ca09718931f216799b42b0bdfb0beaf7b8f..fdcbe3176d95ee839f878e9f304cd7cc14a27b90 100644
+index 1c758fc01458f317349cfd96eb42c17c9b7ac592..882e1dc8bc342760ae2754eb3c42cb4cd88c21d3 100644
 --- a/crates/ui-egui/src/control.rs
 +++ b/crates/ui-egui/src/control.rs
-@@ -645,6 +645,79 @@ pub fn handle(app: &mut FilmcraftApp, ctx: &egui::Context, req: &ControlRequest)
+@@ -653,6 +653,79 @@ pub fn handle(app: &mut FilmcraftApp, ctx: &egui::Context, req: &ControlRequest)
      let p = &req.params;
      let s = |k: &str| p.get(k).and_then(Value::as_str);
      match req.method.as_str() {
@@ -2960,7 +2962,7 @@ index 61984ca09718931f216799b42b0bdfb0beaf7b8f..fdcbe3176d95ee839f878e9f304cd7cc
          "engine.execute" | "ui.menu.invoke" => {
              let Some(id) = s("command").or(s("id")) else { return err("missing `command`") };
              let params = p.get("params").cloned().unwrap_or(json!({}));
-@@ -655,6 +728,20 @@ pub fn handle(app: &mut FilmcraftApp, ctx: &egui::Context, req: &ControlRequest)
+@@ -663,6 +736,20 @@ pub fn handle(app: &mut FilmcraftApp, ctx: &egui::Context, req: &ControlRequest)
              app.engine_call = false;
              Reply::from_result(r)
          }
@@ -2981,7 +2983,7 @@ index 61984ca09718931f216799b42b0bdfb0beaf7b8f..fdcbe3176d95ee839f878e9f304cd7cc
          "engine.commands" => Reply::from_result(app.session.execute("command.list", json!({})).map_err(|e| e.to_string())),
          "ui.menu.list" => ok(menu_list(app)),
          "ui.inspect" => ok(inspect(app, ctx)),
-@@ -828,3 +915,97 @@ mod listener_tests {
+@@ -836,3 +923,97 @@ mod listener_tests {
          assert_eq!(inspect(&app, &ctx)["control"], json!({"port": 9886, "listening": false, "error": "port in use"}));
      }
  }
@@ -3079,6 +3081,117 @@ index 61984ca09718931f216799b42b0bdfb0beaf7b8f..fdcbe3176d95ee839f878e9f304cd7cc
 +        }
 +    }
 +}
+diff --git a/crates/ui-egui/src/i18n/es.tsv b/crates/ui-egui/src/i18n/es.tsv
+index bb468bf0bced6b27b4392a27f60bf1dd2319f7dd..9e1fe0abbf77e9bb24cb4da91b2ab450cff4eb27 100644
+--- a/crates/ui-egui/src/i18n/es.tsv
++++ b/crates/ui-egui/src/i18n/es.tsv
+@@ -3801,3 +3801,32 @@
+ 	AV1 3840×2160, VBR 1 pass, 35 Mbps target, AAC 320 kbps	AV1 3840×2160, VBR 1 paso, objetivo 35 Mbps, AAC 320 kbps
+ 	The clip's effects changed while the LUT was chosen; the LUT was not set.	Los efectos del clip cambiaron mientras se elegía la LUT; la LUT no se aplicó.
+ 	Eyedropper: the clip's effects changed; arm it again	Cuentagotas: los efectos del clip cambiaron; vuelva a activarlo
++
++# ApertureCut: project transcript search and export
++	Search status	Estado de búsqueda
++	No matching words.	No hay palabras coincidentes.
++	Search results	Resultados de búsqueda
++	Search all source transcripts	Buscar en todas las transcripciones de origen
++	Searching…	Buscando…
++	Search failed; the project is unchanged	No se pudo buscar. El proyecto no ha cambiado
++	Search worker stopped	La búsqueda se detuvo
++	Search could not start: {error}	No se pudo iniciar la búsqueda: {error}
++	Could not open the search result: {error}	No se pudo abrir el resultado: {error}
++	Search limit reached. Refine your query.	Se llegó al límite. Precisa la búsqueda.
++	Use a query of at most {count} bytes.	Usa una búsqueda de hasta {count} bytes.
++	Use at most {count} words.	Usa como máximo {count} palabras.
++	Find spoken words in any transcribed source, including unused clips.	Busca palabras en todas las fuentes transcritas, incluso en clips sin usar.
++	1 result · {sources} transcribed · {missing} not transcribed	1 resultado · Con transcripción: {sources} · Sin transcribir: {missing}
++	{count} results · {sources} transcribed · {missing} not transcribed	{count} resultados · Con transcripción: {sources} · Sin transcribir: {missing}
++	{count} words over 8 KB were not searched.	Se omitieron {count} palabras de más de 8 KB.
++	{count} matches lie outside their source and are not listed.	Se omiten {count} coincidencias fuera del intervalo de origen.
++	Cannot check export destination: {e}	No se puede comprobar el destino de exportación: {e}
++	DOCX Document (.docx)	Documento DOCX (.docx)
++	Plain Text (.txt)	Texto sin formato (.txt)
++	No save dialog is available; run the command with a `path`.	No hay diálogo de guardado. Ejecuta el comando con `path`.
++	Include timecodes	Incluir códigos de tiempo
++	HWPX Document (.hwpx)	Documento HWPX (.hwpx)
++	Transcript Export Settings	Ajustes de exportación de la transcripción
++	Nothing exported: another project or sequence opened meanwhile	No se exportó nada: se abrió otro proyecto o secuencia
++	{name} already exists, so nothing was exported. To replace it, choose it in the save dialog.	No se exportó nada porque {name} ya existe. Para reemplazarlo, selecciónalo en el diálogo de guardado.
++	Include speaker names	Incluir nombres de los hablantes
+diff --git a/crates/ui-egui/src/i18n/it.tsv b/crates/ui-egui/src/i18n/it.tsv
+index 49ecd992ec3470000f951e4e61880209a3d6e69b..67e2a96b3297e27093ac499e3394c01fe7bc49d8 100644
+--- a/crates/ui-egui/src/i18n/it.tsv
++++ b/crates/ui-egui/src/i18n/it.tsv
+@@ -3753,3 +3753,32 @@
+ 	AV1 2160p 4K Ultra HD	AV1 2160p 4K Ultra HD
+ 	AV1 1920×1080, VBR 1 pass, 14 Mbps target, AAC 320 kbps	AV1 1920×1080, VBR 1 passaggio, target 14 Mbps, AAC 320 kbps
+ 	AV1 3840×2160, VBR 1 pass, 35 Mbps target, AAC 320 kbps	AV1 3840×2160, VBR 1 passaggio, target 35 Mbps, AAC 320 kbps
++
++# ApertureCut: project transcript search and export
++	Search status	Stato della ricerca
++	No matching words.	Nessuna parola corrispondente.
++	Search results	Risultati della ricerca
++	Search all source transcripts	Cerca in tutte le trascrizioni sorgente
++	Searching…	Ricerca in corso…
++	Search failed; the project is unchanged	Ricerca non riuscita. Il progetto non è cambiato
++	Search worker stopped	La ricerca si è interrotta
++	Search could not start: {error}	Impossibile avviare la ricerca: {error}
++	Could not open the search result: {error}	Impossibile aprire il risultato: {error}
++	Search limit reached. Refine your query.	Limite di ricerca raggiunto. Restringi la ricerca.
++	Use a query of at most {count} bytes.	Usa una ricerca di massimo {count} byte.
++	Use at most {count} words.	Usa al massimo {count} parole.
++	Find spoken words in any transcribed source, including unused clips.	Cerca le parole pronunciate in tutte le sorgenti trascritte, comprese le clip non utilizzate.
++	1 result · {sources} transcribed · {missing} not transcribed	1 risultato · Trascritte: {sources} · Da trascrivere: {missing}
++	{count} results · {sources} transcribed · {missing} not transcribed	{count} risultati · Trascritte: {sources} · Da trascrivere: {missing}
++	{count} words over 8 KB were not searched.	Sono state escluse {count} parole di oltre 8 KB.
++	{count} matches lie outside their source and are not listed.	{count} corrispondenze fuori dall’intervallo della sorgente non sono mostrate.
++	Cannot check export destination: {e}	Impossibile verificare la destinazione di esportazione: {e}
++	DOCX Document (.docx)	Documento DOCX (.docx)
++	Plain Text (.txt)	Testo semplice (.txt)
++	No save dialog is available; run the command with a `path`.	Finestra di salvataggio non disponibile. Esegui il comando con `path`.
++	Include timecodes	Includi codici di tempo
++	HWPX Document (.hwpx)	Documento HWPX (.hwpx)
++	Transcript Export Settings	Impostazioni di esportazione della trascrizione
++	Nothing exported: another project or sequence opened meanwhile	Nessuna esportazione: nel frattempo è stato aperto un altro progetto o un’altra sequenza
++	{name} already exists, so nothing was exported. To replace it, choose it in the save dialog.	Nessuna esportazione: {name} esiste già. Per sostituirlo, selezionalo nella finestra di salvataggio.
++	Include speaker names	Includi nomi di chi parla
+diff --git a/crates/ui-egui/src/i18n/ja.tsv b/crates/ui-egui/src/i18n/ja.tsv
+index 54f18901ca8b307190b2166d2e3ee235f9fa2bad..3eff8956c127e445004bc6920f6bf73510d0f7e8 100644
+--- a/crates/ui-egui/src/i18n/ja.tsv
++++ b/crates/ui-egui/src/i18n/ja.tsv
+@@ -3803,3 +3803,32 @@
+ 	AV1 2160p 4K Ultra HD	AV1 2160p 4K Ultra HD
+ 	AV1 1920×1080, VBR 1 pass, 14 Mbps target, AAC 320 kbps	AV1 1920×1080、VBR 1パス、目標 14 Mbps、AAC 320 kbps
+ 	AV1 3840×2160, VBR 1 pass, 35 Mbps target, AAC 320 kbps	AV1 3840×2160、VBR 1パス、目標 35 Mbps、AAC 320 kbps
++
++# ApertureCut: project transcript search and export
++	Search status	検索状況
++	No matching words.	一致する語がありません。
++	Search results	検索結果
++	Search all source transcripts	全ソースの文字起こしを検索
++	Searching…	検索中…
++	Search failed; the project is unchanged	検索できませんでした。プロジェクトは変更されていません
++	Search worker stopped	検索処理が停止しました
++	Search could not start: {error}	検索を開始できませんでした：{error}
++	Could not open the search result: {error}	検索結果を開けませんでした：{error}
++	Search limit reached. Refine your query.	検索上限に達しました。条件を絞り込んでください。
++	Use a query of at most {count} bytes.	検索語は{count}バイト以内で入力してください。
++	Use at most {count} words.	{count}語以内で入力してください。
++	Find spoken words in any transcribed source, including unused clips.	未使用クリップも含め、文字起こし済みのすべてのソースから発言を検索します。
++	1 result · {sources} transcribed · {missing} not transcribed	1件の結果・文字起こし済み {sources} 件・未処理 {missing} 件
++	{count} results · {sources} transcribed · {missing} not transcribed	{count}件の結果・文字起こし済み {sources} 件・未処理 {missing} 件
++	{count} words over 8 KB were not searched.	8 KB を超える {count} 語は検索対象外です。
++	{count} matches lie outside their source and are not listed.	ソースの範囲外にある {count} 件は表示されません。
++	Cannot check export destination: {e}	書き出し先を確認できません：{e}
++	DOCX Document (.docx)	DOCX 文書 (.docx)
++	Plain Text (.txt)	プレーンテキスト (.txt)
++	No save dialog is available; run the command with a `path`.	保存ダイアログが使えません。`path` を指定してコマンドを実行してください。
++	Include timecodes	タイムコードを含める
++	HWPX Document (.hwpx)	HWPX 文書 (.hwpx)
++	Transcript Export Settings	文字起こしの書き出し設定
++	Nothing exported: another project or sequence opened meanwhile	別のプロジェクトまたはシーケンスが開かれたため、書き出しを中止しました
++	{name} already exists, so nothing was exported. To replace it, choose it in the save dialog.	{name} がすでに存在するため、書き出しませんでした。上書きするには保存ダイアログで対象のファイルを選んでください。
++	Include speaker names	話者名を含める
 diff --git a/crates/ui-egui/src/os_window.rs b/crates/ui-egui/src/os_window.rs
 index d139b73ed9a35e5ee579c5070a8a6b8264ee5878..9e2d2f94cc1bce0c7aa30d7d9feda41a7c86c19c 100644
 --- a/crates/ui-egui/src/os_window.rs

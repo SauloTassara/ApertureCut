@@ -2,9 +2,8 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FC="$ROOT/upstreams/filmcraft"
-PIN="649f2768dcfa3dfd41bbff4d8b8321d9b7393ab0"
-ARCHIVE="$ROOT/runtime/tunnel-client-v0.0.22-darwin-arm64.zip"
-SHA="85541db39120f94203903ee81dffc941d26b1d26b3106c4c0721f1e1d44f2d6a"
+read -r PIN TUNNEL_ASSET TUNNEL_URL < <(python3 "$ROOT/scripts/runtime_checks.py" --source-ids)
+ARCHIVE="$ROOT/runtime/$TUNNEL_ASSET"
 [[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] || { echo "Build requires an Apple Silicon Mac."; exit 1; }
 command -v cargo >/dev/null; command -v rustup >/dev/null; xcodebuild -version; xcrun --sdk macosx --show-sdk-version
 export MACOSX_DEPLOYMENT_TARGET=27.0
@@ -14,10 +13,10 @@ if [[ ! -d "$FC/.git" ]]; then
   git -C "$FC" fetch --depth 1 origin "$PIN"
   git -C "$FC" checkout --detach FETCH_HEAD
 fi
+[[ "$(git -C "$FC" rev-parse HEAD)" == "$PIN" ]] || { echo "Unexpected FilmCraft revision; use a clean checkout"; exit 1; }
 if git -C "$FC" apply --reverse --check "$ROOT/patches/filmcraft-aperture.patch" 2>/dev/null; then
   echo "ApertureCut integration already present"
 else
-  [[ "$(git -C "$FC" rev-parse HEAD)" == "$PIN" ]] || { echo "Unexpected FilmCraft revision"; exit 1; }
   git -C "$FC" apply --check "$ROOT/patches/filmcraft-aperture.patch"
   git -C "$FC" apply "$ROOT/patches/filmcraft-aperture.patch"
 fi
@@ -33,16 +32,24 @@ actual_tree="$(
 )"
 [[ "$actual_tree" == "$(cat "$ROOT/patches/filmcraft-tree.txt")" ]] || { echo "Integrated FilmCraft tree differs from the audited tree"; exit 1; }
 if [[ ! -f "$ARCHIVE" ]]; then
-  curl --fail --location --proto "=https" --tlsv1.2 "https://github.com/openai/tunnel-client/releases/download/v0.0.22/tunnel-client-v0.0.22-darwin-arm64.zip" -o "$ARCHIVE.tmp"
+  curl --fail --location --proto "=https" --tlsv1.2 "$TUNNEL_URL" -o "$ARCHIVE.tmp"
   mv "$ARCHIVE.tmp" "$ARCHIVE"
 fi
-printf "%s  %s\n" "$SHA" "$ARCHIVE" | shasum -a 256 -c -
+python3 "$ROOT/scripts/runtime_checks.py" "$ARCHIVE"
 rustup target add aarch64-apple-darwin
+# Optimize all shipping code. Keep codegen parallel and disable whole-workspace thin LTO:
+# on a cold runner the editor and multiple libtest executables otherwise relink this graph repeatedly.
+export CARGO_PROFILE_RELEASE_OPT_LEVEL=3
+export CARGO_PROFILE_RELEASE_LTO=off
+export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+export CARGO_PROFILE_RELEASE_DEBUG=0 CARGO_PROFILE_RELEASE_STRIP=debuginfo
+export CARGO_TARGET_DIR="$ROOT/build/cargo-native"
 # Demand the Unix-only policy fixture as well as both receipt paths.
 native_log="$(mktemp "$ROOT/build/validation-native.XXXXXXXX")"
 trap 'rm -f "$native_log"' EXIT
-cargo test --locked --manifest-path "$ROOT/native/Cargo.toml" -- --color never --format pretty --test-threads=1 | tee "$native_log"
-for case_name in symlinks_inside_approved_folders_stay_rejected partial_import_and_undelivered_export_are_not_replayed_after_restart successful_export_receipt_replays_even_after_output_exists; do
+cargo test --locked --release --target aarch64-apple-darwin --manifest-path "$ROOT/native/Cargo.toml" -- --color never --format pretty --test-threads=1 | tee "$native_log"
+for case_name in symlinks_inside_approved_folders_stay_rejected partial_import_and_undelivered_export_are_not_replayed_after_restart successful_export_receipt_replays_even_after_output_exists \
+    visual_search_ranks_composition_and_never_sends_frames_or_mutates visual_search_rejects_bad_frames_times_and_stalls; do
   grep -Eq "^test ([[:alnum:]_]+::)*$case_name \.\.\. ok$" "$native_log" || { echo "Missing passing native test: $case_name" >&2; exit 1; }
 done
 rm -f "$native_log"
@@ -60,13 +67,9 @@ mkdir -p "$BIN" "$RES" "$SETUP_BIN" "$SETUP_RES" "$STAGE/tunnel"
 xcrun swiftc -O -swift-version 5 -target arm64-apple-macosx27.0 -framework AppKit -framework Security "$ROOT/macos/ApertureConfig.swift" -o "$BIN/aperture-config"
 xcrun swiftc -O -swift-version 5 -target arm64-apple-macosx27.0 -framework AppKit "$ROOT/macos/ApertureSetupLauncher.swift" -o "$SETUP_BIN/aperture-mcp-setup"
 ditto -x -k "$ARCHIVE" "$STAGE/tunnel"
-for executable in tunnel-client cloudflared; do
-  file_path="$(find "$STAGE/tunnel" -type f -name "$executable" -print -quit)"
-  [[ -n "$file_path" ]] || { echo "Missing bundled $executable"; exit 1; }
-  cp "$file_path" "$BIN/$executable"
-done
-manifest="$(find "$STAGE/tunnel" -type f -name cloudflared-manifest.json -print -quit)"
-[[ -n "$manifest" ]] || { echo "Missing companion manifest"; exit 1; }
+# runtime_checks.py has already verified the exact seven flat archive entries.
+runtime_dir="$STAGE/tunnel"
+cp "$runtime_dir/tunnel-client" "$runtime_dir/cloudflared" "$BIN/"
 # Stage attribution before signing. Only Mach-O tools belong in Contents/MacOS.
 # The tunnel runtime embeds its companion manifest and gets an explicit executable path.
 for resources in "$RES" "$SETUP_RES"; do
@@ -82,10 +85,9 @@ cp "$FC/assets/fonts/OFL-Inter.txt" "$FC/assets/fonts/OFL-NotoSerif.txt" \
   "$FC/assets/fonts/OFL-JetBrainsMono.txt" "$licenses/FilmCraft/assets/fonts/"
 cp "$ROOT/licenses/README.txt" "$licenses/"
 cp "$ROOT/licenses/Palmier-Pro/LICENSE" "$licenses/Palmier-Pro/"
-runtime_dir="$(dirname "$manifest")"
-cp "$manifest" "$runtime_dir/LICENSE" "$runtime_dir/NOTICE" \
-  "$runtime_dir/tunnel-client-v0.0.22-darwin-arm64-licenses.txt" \
-  "$runtime_dir/tunnel-client-v0.0.22-darwin-arm64.spdx.json" "$licenses/OpenAI-Tunnel/"
+cp "$runtime_dir/cloudflared-manifest.json" "$runtime_dir/LICENSE" "$runtime_dir/NOTICE" \
+  "$runtime_dir/${TUNNEL_ASSET%.zip}-licenses.txt" \
+  "$runtime_dir/${TUNNEL_ASSET%.zip}.spdx.json" "$licenses/OpenAI-Tunnel/"
 cp "$ROOT/macos/Info.plist" "$APP/Contents/Info.plist"
 cp "$FC/assets/app-icon/filmcraft.icns" "$RES/ApertureCut.icns"
 cp "$FC/NOTICE" "$RES/NOTICE"
@@ -101,38 +103,64 @@ printf "APPL????" > "$SETUP_APP/Contents/PkgInfo"
 # outside BUNDLE_DIR, test it against the production reader, then discard with STAGE.
 TEST_CONFIG="$STAGE/aperture-config-tests"
 xcrun swiftc -D APERTURE_CONFIG_TESTS -O -swift-version 5 -target arm64-apple-macosx27.0 -framework AppKit -framework Security "$ROOT/macos/ApertureConfig.swift" -o "$TEST_CONFIG"
-# Check all Swift compiles and package inputs before the expensive Rust release builds.
-export CARGO_TARGET_DIR="$ROOT/build/cargo-native"
+# The relay reuses the release-profile native dependencies from the tests above.
 cargo build --locked --release --manifest-path "$ROOT/native/Cargo.toml" --target aarch64-apple-darwin --bin premiere-relay
 export CARGO_TARGET_DIR="$ROOT/build/cargo-editor"
 # The exact fork patch includes the locked native path dependency.
+# Keep the app's Whisper/default features and native MCP active in the same dependency graph.
 cargo build --locked --release --manifest-path "$FC/Cargo.toml" --target aarch64-apple-darwin -p filmcraft
 cp "$CARGO_TARGET_DIR/aarch64-apple-darwin/release/filmcraft" "$BIN/ApertureCut"
 cp "$ROOT/build/cargo-native/aarch64-apple-darwin/release/premiere-relay" "$BIN/premiere-relay"
+check_dylibs() {
+  local binary="$1" deps
+  deps="$(otool -L "$binary")"
+  printf '%s\n' "$deps"
+  # No Homebrew, build-directory or user-installed dynamic runtime may be required.
+  printf '%s\n' "$deps" | awk '
+    NR == 1 { next }
+    /^[[:space:]]*(\/System\/Library\/|\/usr\/lib\/|@rpath\/libswift[^/]+\.dylib[[:space:]])/ { next }
+    NF { print "Unexpected non-system library: " $0 > "/dev/stderr"; exit 1 }
+  '
+}
 for executable in ApertureCut premiere-relay aperture-config tunnel-client cloudflared; do
   binary="$BIN/$executable"
   chmod +x "$binary"
   [[ "$(lipo -archs "$binary")" == arm64 ]] || { echo "Not arm64: $binary"; exit 1; }
+  check_dylibs "$binary"
   codesign --force --sign - "$binary"
 done
 codesign --force --sign - "$APP"
-codesign --verify --strict --deep --verbose=2 "$APP"
 chmod +x "$SETUP_BIN/aperture-mcp-setup"
 [[ "$(lipo -archs "$SETUP_BIN/aperture-mcp-setup")" == arm64 ]] || { echo "Not arm64: $SETUP_BIN/aperture-mcp-setup"; exit 1; }
+check_dylibs "$SETUP_BIN/aperture-mcp-setup"
 codesign --force --sign - "$SETUP_BIN/aperture-mcp-setup"
 codesign --force --sign - "$SETUP_APP"
-codesign --verify --strict --deep --verbose=2 "$SETUP_APP"
+# Produce the archive before its disposable offline smoke test.
+OUTPUT="$ROOT/dist/ApertureCut-arm64.app.zip"
+[[ ! -e "$OUTPUT" ]] || { echo "Output already exists: $OUTPUT"; exit 1; }
+ditto -c -k --keepParent "$BUNDLE_DIR" "$OUTPUT"
+python3 "$ROOT/scripts/verify-macos-archive.py" "$BUNDLE_DIR" "$OUTPUT"
+# Test the actual delivery, not a sibling build. Moving both apps into a new
+# location containing spaces must preserve signatures, executability and lookup.
+unpacked="$STAGE/Unpacked Apps"
+mkdir "$unpacked"
+ditto -x -k "$OUTPUT" "$unpacked"
+installed="$unpacked/ApertureCut"
+for bundle in "$installed/ApertureCut.app" "$installed/ApertureCut MCP Setup.app"; do
+  codesign --verify --strict --deep --verbose=2 "$bundle"
+done
+BIN="$installed/ApertureCut.app/Contents/MacOS"
+SETUP_BIN="$installed/ApertureCut MCP Setup.app/Contents/MacOS"
 # Check Swift and Rust agree on the system symlink aliases.
 root_test="$(mktemp -d /tmp/aperture-root.XXXXXXXX)"
 [[ "$("$BIN/aperture-config" --canonical-root "$root_test")" == "$(cd "$root_test" && pwd -P)" ]]
 rmdir "$root_test"
 # Exercise the real helper and companion GUI launcher with isolated temporary HOME and synthetic files.
 python3 "$ROOT/scripts/test-config-helper.py" "$BIN/aperture-config" "$SETUP_BIN/aperture-mcp-setup" "$TEST_CONFIG"
-"$BIN/ApertureCut" --version
-# Output only; do not install or launch the editor.
-OUTPUT="$ROOT/dist/ApertureCut-arm64.app.zip"
-[[ ! -e "$OUTPUT" ]] || { echo "Output already exists: $OUTPUT"; exit 1; }
-ditto -c -k --keepParent "$BUNDLE_DIR" "$OUTPUT"
-python3 "$ROOT/scripts/verify-macos-archive.py" "$BUNDLE_DIR" "$OUTPUT"
+# No tunnel, API key, project or network requested: CLI metadata only in a disposable HOME.
+mkdir -m 700 "$STAGE/metadata-home"
+env -i HOME="$STAGE/metadata-home" PATH=/usr/bin:/bin "$BIN/ApertureCut" --version
+env -i HOME="$STAGE/metadata-home" PATH=/usr/bin:/bin "$BIN/tunnel-client" --help >/dev/null
+env -i HOME="$STAGE/metadata-home" PATH=/usr/bin:/bin "$BIN/cloudflared" --version
 shasum -a 256 "$OUTPUT"
 echo "Built local archive: $OUTPUT"

@@ -8,7 +8,7 @@
   "filmcraft": {
     "url": "https://github.com/storytold/filmcraft.git",
     "ref": "main",
-    "commit": "649f2768dcfa3dfd41bbff4d8b8321d9b7393ab0",
+    "commit": "a6a4bf038ed7edd16008a8452502921fd211cfc6",
     "version": "0.21.1",
     "purpose": "Authoritative native desktop editor and engine"
   }

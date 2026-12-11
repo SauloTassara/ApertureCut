@@ -1,18 +1,31 @@
 # ApertureCut — personal Apple Silicon editor
 
-Development preview (0.1.0). The FilmCraft Rust editor is the only authoritative project, timeline, renderer and undo engine. Palmier's historical open-source word-cut planner has been ported to Rust. The other Palmier features are candidates for individual ports; no second editor is embedded.
+Private optimized release candidate (0.1.0), Apple Silicon only. The FilmCraft Rust editor is the only authoritative project, timeline, renderer and undo engine. Palmier's historical open-source word-cut planner has been ported to Rust. The other Palmier features are candidates for individual ports; no second editor is embedded.
 
 ## What's in this checkout
 - Exact upstream commits in `upstreams.lock.json`; integrated FilmCraft tree hash pinned in `patches/filmcraft-tree.txt`.
 - FilmCraft integration in `patches/filmcraft-aperture.patch` (preserving Spanish, Japanese, and Italian UI catalogs).
 - `native/`: one authenticated loopback RMCP gateway (`127.0.0.1:19790`), `Premiere` tool discovery, durable `operations.jsonl` receipt journal, scoped media search, dialogue-cut planning, and the local STDIO `premiere-relay` binary.
-- `macos/`: Keychain-free native AppKit setup helper (`ApertureConfig.swift`) and companion GUI launcher (`ApertureSetupLauncher.swift` / `ApertureCut MCP Setup.app`), localized for `en`, `es`, `ja`, and `it`, with copyable connection instructions, ChatGPT desktop app detection, and optional OpenAI tunnel supervision.
+- `macos/`: Keychain-free native AppKit setup helper (`ApertureConfig.swift`) and companion GUI launcher (`ApertureSetupLauncher.swift` / `ApertureCut MCP Setup.app`), localized for `en`, `es`, `ja`, and `it`, with separate copy buttons for the relay path and full instructions, and optional OpenAI tunnel supervision.
 - `runtime/`: optional local cache of the official `arm64` OpenAI tunnel client archive (`v0.0.22`). The Mac build downloads it when missing and verifies its pinned SHA-256.
+
+## What changed in the private candidate
+
+- **Transcript search.** Search the project's transcribed source clips, even unused ones. In the editor use the Text panel search; for a scoped command use `transcript.search` with `{"scope":"project","query":"example"}`. No cloud account is needed. Local speech-to-text is available through the editor; the speech model is not part of the ZIP and requires a separate opt-in download. The search and transcript export panels include Japanese, Spanish and Italian labels.
+- **Visual matches (MCP).** Call `premiere_visual_search` on an open sequence, for example `{"reference_seconds":1,"sample_seconds":[2,3,4],"limit":2}` for a sequence longer than 4 s. It compares colour and composition on a local 8×8 grid of 160-pixel thumbnails, returns ranked times and scores and does not change the playhead. Choose up to 24 distinct times in the same sequence. This is neither natural-language image search nor identity recognition. A change to the editing context or a 30 s deadline invalidates the comparison; resample a smaller set after checking the editor.
+- **Colour.** The 10-bit SDR path preserves precision for supported encoders such as ProRes, DNxHR HQX and APV; selecting an 8-bit encoder still yields 8-bit video. The regression suite covers the inherited Rec.2100 PQ/HLG export pipeline with ProRes and software AVC, including BT.2020 and PQ mastering metadata. This does not certify a monitor, calibration or a hardware encoder. The private build does not use the upstream self-updater, a generative service, a remote speech provider or a commercial plugin bundle.
+- **Two distinct clients.** For Codex on this Mac, keep the tunnel off and use the local relay below. For ChatGPT, the client and its managed companion are packaged with the app, but the account-side tunnel, permissions and custom connector must exist separately. Read limited non-secret startup diagnostics at `~/Library/Application Support/ApertureCut/editor/Logs/tunnel-status.txt`. A previous status is not a live connectivity test: check its timestamp, start the editor and refresh tools.
+
+## Instalación rápida · 日本語
+
+**ES:** Descomprime el ZIP y mueve juntas las dos apps a Aplicaciones. Abre ApertureCut y, solo si quieres IA, elige **Codex en esta Mac** o **Codex + ChatGPT**, conserva Proyecto, elige la carpeta de tus medios y guarda. Para Codex usa la ruta exacta que ves al guardar. Para volver a configurar, cierra el editor y abre ApertureCut MCP Setup. La firma es ad hoc; si macOS lo bloquea, verifica el origen y el SHA-256 y sigue la guía de seguridad de Apple. No desactives las protecciones del sistema.
+
+**日本語:** ZIP を展開し、2 つのアプリを一緒に「アプリケーション」に移動します。ApertureCut を起動し、AI 連携が必要な場合のみ「この Mac の Codex」または「Codex + ChatGPT」を選びます。「プロジェクト操作」を選択したまま、素材フォルダを指定して保存してください。Codex には保存時に表示されるパスを使います。同じ Mac での利用にトンネルは不要です。設定を変更するには、エディタを終了して ApertureCut MCP Setup を開きます。アプリはアドホック署名で、公証はされていません。
 
 ## Build on your own Mac
 Requires Apple Silicon (`arm64`), macOS 27, Xcode with the matching SDK, Python 3, Git, and stable Rust (`1.99.1` pinned in CI; at least `1.95`). A Windows checkout cannot compile the Apple `AppKit` / `Security` portions or sign `.app` bundles.
 
-Transfer this project including `licenses`, `native`, `macos`, `scripts`, `patches`, and both lock manifests (`upstreams.lock.json`, `tunnel.lock.json`). You do not need to transfer `upstreams/` or Rust `target/`/`build/` caches; `scripts/build-macos.sh` fetches the pinned FilmCraft commit (`649f2768dcfa3dfd41bbff4d8b8321d9b7393ab0`) when absent and verifies the exact integrated tree (`patches/filmcraft-tree.txt`) with `--locked` builds.
+Transfer this project including `licenses`, `native`, `macos`, `scripts`, `patches`, and both lock manifests (`upstreams.lock.json`, `tunnel.lock.json`). You do not need to transfer `upstreams/` or Rust `target/`/`build/` caches; `scripts/build-macos.sh` fetches the pinned FilmCraft commit (`a6a4bf038ed7edd16008a8452502921fd211cfc6`) when absent and verifies the exact integrated tree (`patches/filmcraft-tree.txt`) with `--locked` builds.
 
 Run:
 
@@ -22,15 +35,15 @@ It builds a local archive `dist/ApertureCut-arm64.app.zip` containing a single `
 
 ## Initial setup and connection
 1. **First launch:** Open `ApertureCut.app`. When `~/Library/Application Support/ApertureCut/mcp-settings.json` does not exist yet (fresh install; no Keychain dependency or migration), the native **Premiere MCP Setup** dialog opens automatically:
-   - Enable or leave disabled local Premiere MCP (`127.0.0.1:19790`).
+   - Choose **Editor only** (default, no MCP), **Codex on this Mac** (local Premiere MCP on `127.0.0.1:19790`), or **Codex + ChatGPT** (local MCP with a tunnel).
    - Choose an explicit access mode:
      - **Inspect only** (read-only).
-     - **Project operations** (restricted command allowlist and approved media folders; not an OS kernel sandbox).
+     - **Project operations** (initial selection; restricted commands and approved media folders, not an OS kernel sandbox).
      - **Full editor access** (opt-in; requires explicit warning confirmation before saving).
-   - Add one or more approved media folders.
-   - Optionally enable **OpenAI Secure MCP Tunnel** with your workspace **Tunnel ID** and **Runtime API Key** (also requires explicit confirmation).
+   - For file operations, choose one or more specific media folders. Without them, scoped imports and exports remain unavailable.
+   - Only for **Codex + ChatGPT**, configure **OpenAI Secure MCP Tunnel** with your workspace **Tunnel ID** and **Runtime API Key** (also requires explicit confirmation).
    - Click **Save**. If configuration fails validation or you cancel, readable recovery options are shown and **MCP does not start**.
-2. **Copyable connection instructions:** Saving settings (or clicking **Connection instructions…**) displays copyable instructions without exposing tokens or API keys:
+2. **Copyable connection instructions:** Saving with MCP enabled (or clicking **Connection instructions…**) displays instructions with **Copy relay path** and **Copy instructions** without exposing tokens or API keys:
    - **Server name:** `Premiere`
    - **Transport:** `STDIO`
    - **Command:** exact resolved absolute path to `premiere-relay` (for `/Applications`: `/Applications/ApertureCut.app/Contents/MacOS/premiere-relay`)
@@ -54,11 +67,12 @@ It builds a local archive `dist/ApertureCut-arm64.app.zip` containing a single `
 - Guarded disk exports verify file identity and length at delivery, including sequence frames, OP-Atom channels and any written caption sidecar. A failed operation may have left useful partial files. Inspect them before retrying; a later user move does not invalidate a previously delivered receipt.
 - For a partial guarded import, the MCP result sets `isError` and returns JSON with `partial`, `items`, `importedInputs`, and `failedInputs` (zero-based index and path). A batch marks that step failed, includes its result, and stops unless `stop_on_error: false` was explicit. Already imported clips remain. Optional ingest/transcription warnings alone do not fail a successful import. Inspect `premiere_receipt` and a fresh snapshot before retrying **only** missing inputs with a new operation ID.
 - Operation identities persist in `~/Library/Application Support/ApertureCut/operations.jsonl`; cached result bodies are bounded. Do not replay the full mutation after an uncertain outcome. The GUI-thread revision guard still applies.
-- Windows regression runs are local evidence, not an Apple Silicon release. The manual `ApertureCut ARM64 validation` workflow checks named regressions, Unix-only output and path fixtures, and localization. Its native setup tests use a separate temporary writer built with `APERTURE_CONFIG_TESTS`.
+- Windows regression runs are local evidence, not an Apple Silicon release. The manual `ApertureCut ARM64 validation` workflow checks named regressions, Unix-only output and path fixtures, and localization. It re-extracts the ZIP into a path with spaces, verifies the two signatures there and runs the helper, launcher, relay and runtime checks from that copy. Its native setup tests use a separate temporary writer built with `APERTURE_CONFIG_TESTS`.
 - **Pending real Apple Silicon macOS 27 verification:**
   - Actual `swiftc` compilation of `macos/ApertureConfig.swift` and `macos/ApertureSetupLauncher.swift`, `plutil -lint`, `aarch64-apple-darwin` release packaging and ad-hoc `codesign`, execution of `scripts/test-config-helper.py` against the compiled macOS binaries, live GUI bridge E2E with Codex, Media Engine hardware acceleration, native speech, and live OpenAI tunnel connectivity require a real Apple Silicon Mac.
 
 ## Validation and third-party materials
-- Use a clean checkout of the candidate commit, including `licenses/`. The workflow is manual only. A successful validation checks both macOS bundles, verifies required ZIP entries against staged files, then runs the pinned editor regressions before uploading the development artifact.
+- Use a clean checkout of the candidate commit, including `licenses/`. The workflow is manual only. A successful validation checks both macOS bundles, verifies required ZIP entries against staged files, then runs the pinned editor regressions before uploading the private `ApertureCut-arm64-release` artifact. Production executables use Swift `-O` and Cargo `--release` with opt-level 3, stripped debug information and no whole-workspace LTO. The workflow also checks offline relay initialization and tunnel supervision with synthetic configuration, not an actual remote session.
+- Verify the downloaded inner ZIP against `SHA256SUMS.txt`. With the matching source checkout and Python 3, run `python3 scripts/verify-macos-archive.py --standalone dist/ApertureCut-arm64.app.zip`. This checks required entries, target architecture, bundled locks and runtime code hashes after ad-hoc signing; it does **not** replace verifying Apple signatures on a Mac.
 - The editor includes `Contents/Resources/Licenses/README.txt`, FilmCraft notices, the historical Palmier GPLv3 text and the pinned tunnel client's licence report, SBOM and companion manifest. The companion launcher also includes the FilmCraft icon notices.
-- This is a development build, **not** a claim of distribution readiness. Review obligations for the modified planner and the combined application, including complete corresponding source, dependencies and additional fonts, before sharing. Ad-hoc signing is not Developer ID signing or notarization.
+- This is a private optimized build, **not** a claim of distribution readiness. Review obligations for the modified planner and the combined application, including complete corresponding source, dependencies and additional fonts, before sharing. Ad-hoc signing is not Developer ID signing or notarization.

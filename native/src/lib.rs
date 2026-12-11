@@ -5,3 +5,4 @@ pub mod receipts;
 pub use gateway::{Gateway, GatewayConfig, serve};
 pub use policy::{Access, Policy};
 pub mod relay;
+mod visual;

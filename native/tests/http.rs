@@ -22,7 +22,39 @@ impl ServerHandler for MockEditor{
     }
     async fn call_tool(&self,req:CallToolRequestParams,ctx:RequestContext<RoleServer>)->Result<CallToolResponse,ErrorData>{
         let reply=match req.name.as_ref(){
-            "doc_inspect"|"aperture_internal_snapshot"=>json!({"project":{"id":123},"sequence":{"id":1,"edits":self.edits.load(Ordering::SeqCst)},"apertureGuard":{"edits":self.edits.load(Ordering::SeqCst)}}),
+            "doc_inspect"|"aperture_internal_snapshot"=>json!({"project":{"id":123},"sequence":{"id":1,"duration":2540160000000_i64,"edits":self.edits.load(Ordering::SeqCst)},"apertureGuard":{"edits":self.edits.load(Ordering::SeqCst)}}),
+            "render_frame" => {
+                use base64::{Engine as _, engine::general_purpose::STANDARD};
+                let args = req.arguments.as_ref().unwrap();
+                assert_eq!(args["max_side"], 160);
+                let seconds = args["seconds"].as_f64().unwrap();
+                if self.race.swap(false,Ordering::SeqCst) {
+                    self.edits.fetch_add(1,Ordering::SeqCst);
+                }
+                if self.slow.load(Ordering::SeqCst) {
+                    ctx.ct.cancelled().await;
+                }
+                if seconds == 5.0 {
+                    return Ok(CallToolResult::error(vec![Content::text("no media")]).into());
+                }
+                let mut png_bytes = vec![];
+                if seconds != 4.0 {
+                    let (w, h) = if seconds == 6.0 { (161, 80) } else { (160, 80) };
+                    let mut enc = png::Encoder::new(&mut png_bytes,w,h);
+                    enc.set_color(png::ColorType::Rgba);
+                    enc.set_depth(png::BitDepth::Eight);
+                    let mut writer = enc.write_header().unwrap();
+                    let mut pixels = vec![];
+                    for _ in 0..h {
+                        for x in 0..w {
+                            let red = (x < w / 2) != (seconds == 2.0);
+                            pixels.extend(if red { [255, 0, 0, 255] } else { [0, 0, 255, 255] });
+                        }
+                    }
+                    writer.write_image_data(&pixels).unwrap();
+                }
+                return Ok(CallToolResult::success(vec![Content::image(STANDARD.encode(png_bytes),"image/png")]).into());
+            }
             "aperture_internal_execute"=>{
                 let envelope=Value::Object(req.arguments.clone().unwrap_or_default());
                 if self.race.swap(false,Ordering::SeqCst){self.edits.fetch_add(1,Ordering::SeqCst);}
@@ -99,6 +131,7 @@ async fn protocol_discovery_filters_tools_and_names_server_premiere(){
     init(&app).await;
     let r=call(&app,2,"tools/list",json!({})).await;
     let names:Vec<_>=r["result"]["tools"].as_array().unwrap().iter().map(|t|t["name"].as_str().unwrap()).collect();
+    assert!(names.contains(&"premiere_visual_search"));
     assert!(names.contains(&"premiere_plan_dialogue_cuts"));
     assert!(names.contains(&"doc_inspect"));
     assert!(!names.contains(&"command_run"));
@@ -323,4 +356,49 @@ async fn partial_import_and_undelivered_export_are_not_replayed_after_restart() 
         assert_eq!(tool(&reopened, 6, name, args).await["isError"], true);
         assert_eq!(editor.edits.load(Ordering::SeqCst), i as u64 + 1);
     }
+}
+
+#[tokio::test]
+async fn visual_search_ranks_composition_and_never_sends_frames_or_mutates() {
+    let editor = MockEditor::default();
+    let changes = editor.edits.clone();
+    let race = editor.race.clone();
+    let app = app(editor,Access::Inspect);
+    init(&app).await;
+    let args = json!({"reference_seconds":0.0,"sample_seconds":[2,3,1],"limit":2});
+    let matches = data(&tool(&app,2,"premiere_visual_search",args.clone()).await);
+    assert_eq!(matches["mutated"],false);
+    assert_eq!(matches["compared"],3);
+    assert_eq!(matches["matches"],json!([{"seconds":1.0,"similarity":1.0},{"seconds":3.0,"similarity":1.0}]));
+    assert!(!matches.to_string().contains("image"));
+    let rev = data(&tool(&app,3,"premiere_visual_search",
+        json!({"reference_seconds":0,"sample_seconds":[2]})).await);
+    // Same global colours, flipped composition.
+    assert!(rev["matches"][0]["similarity"].as_f64().unwrap() < 0.35);
+    assert_eq!(changes.load(Ordering::SeqCst),0);
+    race.store(true, Ordering::SeqCst);
+    let changed = tool(&app,4,"premiere_visual_search",args).await;
+    assert_eq!(changed["isError"],true);
+    assert!(changed["content"][0]["text"].as_str().unwrap().contains("editor changed"));
+}
+
+#[tokio::test]
+async fn visual_search_rejects_bad_frames_times_and_stalls() {
+    let editor = MockEditor::default();
+    let slow = editor.slow.clone();
+    let handler = Gateway::new(editor,Policy::new(Access::Project,vec![]).unwrap())
+        .with_deadline(std::time::Duration::from_millis(100));
+    let app = router(handler,GatewayConfig{port:19790,bearer:TOKEN.into()},CancellationToken::new()).unwrap();
+    init(&app).await;
+    let mut id = 2;
+    for samples in [json!([]),json!([0]),json!([-1]),json!([1,1]),json!([4]),json!([5]),
+        json!([6]),json!([10]),json!((1..26).collect::<Vec<_>>())] {
+        let bad = tool(&app,id,"premiere_visual_search",json!({"reference_seconds":0,"sample_seconds":samples})).await;
+        assert_eq!(bad["isError"],true,"{bad}");
+        id += 1;
+    }
+    slow.store(true,Ordering::SeqCst);
+    let stalled = tool(&app,id,"premiere_visual_search",json!({"reference_seconds":0,"sample_seconds":[1]})).await;
+    assert_eq!(stalled["isError"],true);
+    assert!(stalled["content"][0]["text"].as_str().unwrap().contains("timed out"));
 }

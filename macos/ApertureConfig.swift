@@ -18,7 +18,7 @@ struct Settings: Codable, Equatable {
 
     init(
         localEnabled: Bool = false,
-        access: String = "inspect",
+        access: String = "project",
         approvedRoots: [String] = [],
         tunnelEnabled: Bool = false,
         tunnelId: String = "",
@@ -98,6 +98,25 @@ func currentLang() -> UILang {
     return .en
 }
 
+// The editor can run alone; a tunnel always implies the local gateway.
+private enum ConnectionChoice: Int, CaseIterable {
+    case editor, local, tunnel
+
+    var title: String {
+        switch self {
+        case .editor:
+            return L.pick("Editor only", es: "Solo editor", ja: "エディタのみ", it: "Solo editor")
+        case .local:
+            return L.pick("Codex on this Mac", es: "Codex en esta Mac", ja: "この Mac の Codex", it: "Codex su questo Mac")
+        case .tunnel:
+            return L.pick("Codex + ChatGPT (OpenAI Secure MCP Tunnel)",
+                          es: "Codex + ChatGPT (OpenAI Secure MCP Tunnel)",
+                          ja: "Codex + ChatGPT（OpenAI Secure MCP Tunnel）",
+                          it: "Codex + ChatGPT (OpenAI Secure MCP Tunnel)")
+        }
+    }
+}
+
 struct L {
     static var lang: UILang { currentLang() }
 
@@ -117,16 +136,13 @@ struct L {
              it: "ApertureCut · Configurazione Premiere MCP")
     }
     static var windowIntro: String {
-        pick("Configure what AI agents may do while ApertureCut is open. Settings are saved in ~/Library/Application Support/ApertureCut/mcp-settings.json (permissions 0600, current user only). Project mode restricts commands and folders but is not an OS sandbox. No background daemon starts at login.",
-             es: "Configura qué pueden hacer los agentes mientras ApertureCut esté abierto. Los ajustes se guardan en ~/Library/Application Support/ApertureCut/mcp-settings.json (permisos 0600, solo tu usuario). El modo Proyecto restringe comandos y carpetas, pero no es un sandbox del sistema. Ningún servicio arranca al iniciar sesión.",
-             ja: "ApertureCut の起動中に AI エージェントへ許可する操作を設定します。設定は ~/Library/Application Support/ApertureCut/mcp-settings.json（権限 0600・現在のユーザー専用）に保存されます。プロジェクトモードはコマンドとフォルダを制限しますが、OS サンドボックスではありません。ログイン時に常駐プロセスは起動しません。",
-             it: "Configura ciò che gli agenti IA possono fare mentre ApertureCut è aperto. Le impostazioni vengono salvate in ~/Library/Application Support/ApertureCut/mcp-settings.json (permessi 0600, solo utente corrente). La modalità Progetto limita comandi e cartelle ma non è una sandbox di sistema. Nessun servizio si avvia al login.")
+        pick("AI works only while the editor is open. Project limits commands and folders, not the whole system. Keys are saved as plain text in your private settings (0600).",
+             es: "La IA solo funciona con el editor abierto. Proyecto limita comandos y carpetas, no aísla el sistema. Las claves se guardan en texto plano en tus ajustes privados (0600).",
+             ja: "AI 連携はエディタの起動中のみ有効です。プロジェクト操作はコマンドとフォルダを制限しますが、OS の隔離機能ではありません。キーは本人専用の設定ファイル（0600）に平文で保存します。",
+             it: "L’IA è attiva solo con l’editor aperto. Progetto limita comandi e cartelle, non isola il sistema. Le chiavi sono in chiaro nelle impostazioni private (0600).")
     }
-    static var enableLocal: String {
-        pick("Enable local Premiere MCP (127.0.0.1:19790)",
-             es: "Habilitar Premiere MCP local (127.0.0.1:19790)",
-             ja: "ローカル Premiere MCP を有効にする (127.0.0.1:19790)",
-             it: "Abilita Premiere MCP locale (127.0.0.1:19790)")
+    static var connectionLabel: String {
+        pick("Connection:", es: "Conexión:", ja: "接続:", it: "Connessione:")
     }
     static var accessLabel: String {
         pick("Access mode:",
@@ -159,35 +175,15 @@ struct L {
              ja: "保存時にローカル MCP トークンを再生成する",
              it: "Ruota il token MCP locale al salvataggio")
     }
-    static var enableTunnel: String {
-        pick("Enable remote connection via OpenAI Secure MCP Tunnel (optional)",
-             es: "Habilitar conexión remota mediante OpenAI Secure MCP Tunnel (opcional)",
-             ja: "OpenAI Secure MCP Tunnel によるリモート接続を有効にする（任意）",
-             it: "Abilita connessione remota tramite OpenAI Secure MCP Tunnel (opzionale)")
-    }
     static var tunnelIdPlaceholder: String {
-        pick("OpenAI Tunnel ID (optional unless tunnel is enabled)",
-             es: "Tunnel ID de OpenAI (opcional salvo que actives el túnel)",
-             ja: "OpenAI Tunnel ID（トンネル有効時は必須）",
-             it: "OpenAI Tunnel ID (opzionale salvo attivazione tunnel)")
-    }
-    static var runtimeKeyEmptyPlaceholder: String {
-        pick("Runtime API Key",
-             es: "Runtime API Key",
-             ja: "Runtime API Key",
-             it: "Runtime API Key")
+        pick("Tunnel ID · ChatGPT only", es: "Tunnel ID · solo ChatGPT",
+             ja: "Tunnel ID（ChatGPT のみ）", it: "Tunnel ID · solo ChatGPT")
     }
     static var runtimeKeyRetainPlaceholder: String {
-        pick("Saved for current Tunnel ID; leave empty to retain (cleared if Tunnel ID changes)",
-             es: "Guardada para el Tunnel ID actual; déjala vacía para conservarla (se borra si cambia el Tunnel ID)",
-             ja: "現在の Tunnel ID 用に保存済み（空欄で維持・Tunnel ID 変更時は消去）",
-             it: "Salvata per l'attuale Tunnel ID; lascia vuoto per mantenerla (rimossa se cambia Tunnel ID)")
-    }
-    static func chatGPTDesktopLabel(_ status: String) -> String {
-        pick("ChatGPT desktop app: \(status) (no auto-registration; tunnel is not pre-validated here)",
-             es: "App ChatGPT de escritorio: \(status) (sin autorregistro; el túnel no se valida automáticamente aquí)",
-             ja: "ChatGPT デスクトップアプリ: \(status)（自動登録なし・保存時にトンネル疎通は検証されません）",
-             it: "App desktop ChatGPT: \(status) (nessuna registrazione automatica; il tunnel non viene pre-validato qui)")
+        pick("Key saved. Leave blank to keep it for this ID only.",
+             es: "Clave guardada. Déjala en blanco para conservarla con este ID.",
+             ja: "キーは保存済みです。ID が同じ場合は空欄のまま保持できます。",
+             it: "Chiave salvata. Lascia vuoto per conservarla solo con questo ID.")
     }
     static var saveButton: String {
         pick("Save", es: "Guardar", ja: "保存", it: "Salva")
@@ -264,6 +260,9 @@ struct L {
              ja: "Premiere MCP 設定を保存しました",
              it: "Impostazioni Premiere MCP salvate")
     }
+    static var copyPathButton: String {
+        pick("Copy relay path", es: "Copiar ruta del relay", ja: "リレーパスをコピー", it: "Copia percorso relay")
+    }
     static var copyInstructionsButton: String {
         pick("Copy instructions", es: "Copiar instrucciones", ja: "手順をコピー", it: "Copia istruzioni")
     }
@@ -284,97 +283,37 @@ struct L {
     }
 
     static func instructionsText(relayPath: String) -> String {
-        let quoted = shellQuote(relayPath)
-        switch lang {
-        case .es:
-            return """
-            Conexión local MCP (Codex / clientes MCP por STDIO)
-            • Nombre del servidor: Premiere
-            • Transporte: STDIO
-            • Comando (ruta absoluta): \(relayPath)
-            • Argumentos (args): (vacío)
-            • Variables de entorno (env): (vacío)
-            • Directorio de trabajo (cwd): (vacío)
+        let firstStep = pick("Open ApertureCut first. In Codex, add this MCP server:",
+                        es: "Abre ApertureCut primero. En Codex, añade este servidor MCP:",
+                        ja: "先に ApertureCut を開き、Codex に次の MCP サーバーを追加します。",
+                        it: "Apri prima ApertureCut. In Codex aggiungi questo server MCP:")
+        let empty = pick("Leave args, env and cwd empty.", es: "Deja args, env y cwd vacíos.",
+                         ja: "args、env、cwd はすべて空欄にします。", it: "Lascia vuoti args, env e cwd.")
+        let tools = pick("Refresh tools. After token rotation, restart the Premiere connection first.",
+                         es: "Actualiza las herramientas. Si cambió el token, reinicia antes la conexión Premiere.",
+                         ja: "トークンを更新した場合は Premiere 接続を再起動し、ツール一覧を更新します。",
+                         it: "Aggiorna gli strumenti. Se cambia il token, riavvia prima la connessione Premiere.")
+        let remote = pick("ChatGPT (optional): use your Tunnel ID and Runtime API Key. Select the connector manually. Saving does not register or test it.",
+                          es: "ChatGPT (opcional): usa tu Tunnel ID y Runtime API Key. Selecciona el conector manualmente. Guardar no lo registra ni lo prueba.",
+                          ja: "ChatGPT（任意）: Tunnel ID と Runtime API Key を使い、コネクタを手動で選びます。保存だけでは登録も接続確認も行われません。",
+                          it: "ChatGPT (opzionale): usa Tunnel ID e Runtime API Key. Seleziona il connettore a mano. Il salvataggio non lo registra né lo verifica.")
+        let change = pick("To change settings, quit the editor and open",
+                          es: "Para cambiar los ajustes, cierra el editor y abre",
+                          ja: "再設定するにはエディタを終了し、次を開きます：",
+                          it: "Per modificare le impostazioni, chiudi l’editor e apri")
+        return """
+        \(firstStep)
+        Premiere · STDIO
+        \(relayPath)
+        \(empty)
+        \(tools)
 
-            Comando rápido para Codex CLI:
-              codex mcp add Premiere -- \(quoted)
+        Codex CLI: codex mcp add Premiere -- \(shellQuote(relayPath))
 
-            Orden de uso:
-            1. Abre ApertureCut primero (MCP solo escucha mientras el editor está abierto).
-            2. Conecta el cliente MCP y actualiza las herramientas (refresh tools). Si rotaste el token, reinicia primero la conexión Premiere (proceso premiere-relay).
-            3. Para volver a configurar sin Terminal, cierra ApertureCut primero y abre «ApertureCut MCP Setup».
-
-            Conexión remota (opcional):
-            • Usa OpenAI Secure MCP Tunnel con el Tunnel ID y la Runtime API Key de tu espacio de trabajo.
-            • Guardar estos ajustes no registra conectores automáticamente en ChatGPT ni acredita la conexión remota del túnel; selecciona el conector personalizado manualmente en ChatGPT.
-            """
-        case .ja:
-            return """
-            ローカル MCP 接続（Codex / STDIO 対応 MCP クライアント）
-            • サーバー名 (Name): Premiere
-            • トランスポート (Transport): STDIO
-            • コマンド（絶対パス）: \(relayPath)
-            • 引数 (args): （空欄）
-            • 環境変数 (env): （空欄）
-            • 作業ディレクトリ (cwd): （空欄）
-
-            Codex CLI 登録コマンド例:
-              codex mcp add Premiere -- \(quoted)
-
-            利用手順:
-            1. 先に ApertureCut を開いてください（MCP はエディタ起動中のみ有効です）。
-            2. MCP に接続し、ツール一覧を更新（refresh tools）してください。トークンを更新した場合は、先に Premiere 接続（premiere-relay プロセス）を再起動してください。
-            3. ターミナルを使わずに再設定する場合は、先に ApertureCut を終了してから「ApertureCut MCP Setup」を開いてください。
-
-            リモート接続（任意）:
-            • OpenAI Secure MCP Tunnel（ワークスペースの Tunnel ID と Runtime API Key）を使用します。
-            • この設定を保存しても ChatGPT への自動登録やトンネル疎通の事前保証は行われません。ChatGPT 側でカスタムコネクタを手動選択してください。
-            """
-        case .it:
-            return """
-            Connessione MCP locale (Codex / client MCP via STDIO)
-            • Nome server: Premiere
-            • Trasporto: STDIO
-            • Comando (percorso assoluto): \(relayPath)
-            • Argomenti (args): (vuoto)
-            • Variabili d'ambiente (env): (vuoto)
-            • Directory di lavoro (cwd): (vuoto)
-
-            Comando rapido per Codex CLI:
-              codex mcp add Premiere -- \(quoted)
-
-            Ordine di utilizzo:
-            1. Apri prima ApertureCut (MCP è attivo solo mentre l'editor è aperto).
-            2. Collega il client MCP e aggiorna gli strumenti (refresh tools). Dopo la rotazione del token, riavvia prima la connessione Premiere (processo premiere-relay).
-            3. Per riconfigurare senza Terminale, chiudi prima ApertureCut e apri «ApertureCut MCP Setup».
-
-            Connessione remota (opzionale):
-            • Usa OpenAI Secure MCP Tunnel con Tunnel ID e Runtime API Key del tuo workspace.
-            • Il salvataggio non registra automaticamente il connettore in ChatGPT né certifica la connessione del tunnel; seleziona manualmente il connettore personalizzato in ChatGPT.
-            """
-        case .en:
-            return """
-            Local MCP connection (Codex / STDIO MCP clients)
-            • Server name: Premiere
-            • Transport: STDIO
-            • Command (absolute path): \(relayPath)
-            • Arguments (args): (empty)
-            • Environment (env): (empty)
-            • Working directory (cwd): (empty)
-
-            Quick command for Codex CLI:
-              codex mcp add Premiere -- \(quoted)
-
-            Usage order:
-            1. Open ApertureCut first (MCP listens only while the editor window is open).
-            2. Connect the MCP client and refresh tools. After token rotation, restart the Premiere connection (premiere-relay process) first.
-            3. To reconfigure later without Terminal, quit ApertureCut first and open "ApertureCut MCP Setup".
-
-            Remote connection (optional):
-            • Uses OpenAI Secure MCP Tunnel with your workspace Tunnel ID and Runtime API Key.
-            • Saving settings does not auto-register connectors in ChatGPT and does not pre-validate tunnel connectivity; select your custom connector manually in ChatGPT.
-            """
-        }
+        OpenAI Secure MCP Tunnel
+        \(remote)
+        \(change) ApertureCut MCP Setup
+        """
     }
 }
 
@@ -963,11 +902,12 @@ func showInstructionsDialog(title: String, relayPath: String) {
         a.informativeText = ""
         a.accessoryView = scroll
         a.addButton(withTitle: L.doneButton)
+        a.addButton(withTitle: L.copyPathButton)
         a.addButton(withTitle: L.copyInstructionsButton)
         let resp = a.runModal()
-        if resp == .alertSecondButtonReturn {
+        if resp == .alertSecondButtonReturn || resp == .alertThirdButtonReturn {
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
+            NSPasteboard.general.setString(resp == .alertSecondButtonReturn ? relayPath : text, forType: .string)
             continue
         }
         break
@@ -1041,19 +981,19 @@ func configure() throws {
     } catch let err as ConfigError {
         alert(L.invalidConfigTitle, err.userMessage)
     }
-    var draftLocal = previous.localEnabled
+    var connection: ConnectionChoice = previous.localEnabled ? (previous.tunnelEnabled ? .tunnel : .local) : .editor
     var draftAccessIndex = ["inspect", "project", "full"].firstIndex(of: previous.access) ?? 0
     var draftFolders = previous.approvedRoots.joined(separator: "\n")
     var draftRotate = false
-    var draftTunnel = previous.tunnelEnabled
     var draftTunnelId = previous.tunnelId
     // Only the unsaved user input lives in this dialog. Never preload the key on disk.
     var draftKey = ""
     let relayPath = realRelayPath()
 
     while true {
-        let local = NSButton(checkboxWithTitle: L.enableLocal, target: nil, action: nil)
-        local.state = draftLocal ? .on : .off
+        let menu = NSPopUpButton(frame: .zero, pullsDown: false)
+        menu.addItems(withTitles: ConnectionChoice.allCases.map(\.title))
+        menu.selectItem(at: connection.rawValue)
 
         let access = NSPopUpButton(frame: .zero, pullsDown: false)
         access.addItems(withTitles: L.accessChoices)
@@ -1067,36 +1007,31 @@ func configure() throws {
         let rotate = NSButton(checkboxWithTitle: L.rotateToken, target: nil, action: nil)
         rotate.state = draftRotate ? .on : .off
 
-        let remote = NSButton(checkboxWithTitle: L.enableTunnel, target: nil, action: nil)
-        remote.state = draftTunnel ? .on : .off
+        rotate.isHidden = previous.localBearer.isEmpty
 
         let tunnel = NSTextField(string: draftTunnelId)
         tunnel.placeholderString = L.tunnelIdPlaceholder
 
         let key = NSSecureTextField(string: draftKey)
         let hasSavedKeyForCurrentId = !previous.runtimeKey.isEmpty && !previous.tunnelId.isEmpty && draftTunnelId.trimmingCharacters(in: .whitespacesAndNewlines) == previous.tunnelId
-        key.placeholderString = hasSavedKeyForCurrentId ? L.runtimeKeyRetainPlaceholder : L.runtimeKeyEmptyPlaceholder
-
-        let chatLabel = NSTextField(wrappingLabelWithString: L.chatGPTDesktopLabel(chatGPTStatus()))
-        chatLabel.textColor = .secondaryLabelColor
+        key.placeholderString = hasSavedKeyForCurrentId ? L.runtimeKeyRetainPlaceholder : "Runtime API Key"
 
         let stack = NSStackView(views: [
-            local,
+            NSTextField(labelWithString: L.connectionLabel),
+            menu,
             NSTextField(labelWithString: L.accessLabel),
             access,
             NSTextField(labelWithString: L.foldersLabel),
             folders,
             rotate,
-            remote,
             tunnel,
-            key,
-            chatLabel
+            key
         ])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 8
         stack.frame = NSRect(x: 0, y: 0, width: 480, height: 350)
-        for f in [access, folders, tunnel, key, chatLabel] {
+        for f in [menu, access, folders, tunnel, key] {
             f.widthAnchor.constraint(equalToConstant: 470).isActive = true
         }
 
@@ -1110,11 +1045,10 @@ func configure() throws {
         a.addButton(withTitle: L.viewInstructionsButton)
 
         let response = a.runModal()
-        draftLocal = (local.state == .on)
+        connection = ConnectionChoice(rawValue: menu.indexOfSelectedItem) ?? .editor
         draftAccessIndex = max(0, min(2, access.indexOfSelectedItem))
         draftFolders = folders.stringValue
         draftRotate = (rotate.state == .on)
-        draftTunnel = (remote.state == .on)
         let newTunnelID = tunnel.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         let changedID = draftTunnelId.trimmingCharacters(in: .whitespacesAndNewlines) != newTunnelID
         // An untouched draft must not follow a change of tunnel.
@@ -1147,10 +1081,10 @@ func configure() throws {
         do {
             prepared = try prepareSettings(
                 previous: previous,
-                localEnabled: draftLocal,
+                localEnabled: connection != .editor,
                 access: selectedAccess,
                 rawRoots: rawRoots,
-                tunnelEnabled: draftTunnel,
+                tunnelEnabled: connection == .tunnel,
                 rawTunnelId: draftTunnelId,
                 enteredRuntimeKey: draftKey,
                 rotateToken: draftRotate
@@ -1183,7 +1117,9 @@ func configure() throws {
             continue
         }
 
-        showInstructionsDialog(title: L.savedTitle, relayPath: relayPath)
+        if prepared.localEnabled {
+            showInstructionsDialog(title: L.savedTitle, relayPath: relayPath)
+        }
         return
     }
 }
@@ -1261,11 +1197,17 @@ func supervise() throws {
           !s.tunnelId.isEmpty, !s.runtimeKey.isEmpty, isValidHexToken(s.localBearer) else {
         throw ConfigError.invalid("Tunnel is not enabled or credentials are incomplete.")
     }
+    try validateLaunchFolders(s)
     let executable = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
     let companion = executable.appendingPathComponent("cloudflared")
     guard FileManager.default.isExecutableFile(atPath: companion.path) else {
         tunnelStatus("bundled companion missing")
         throw ConfigError.invalid("Bundled cloudflared companion is missing.")
+    }
+    let client = executable.appendingPathComponent("tunnel-client")
+    guard FileManager.default.isExecutableFile(atPath: client.path) else {
+        tunnelStatus("bundled client missing")
+        throw ConfigError.invalid("Bundled OpenAI tunnel client is missing.")
     }
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("aperture-tunnel-" + UUID().uuidString)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
@@ -1274,7 +1216,7 @@ func supervise() throws {
     try Data("{}\n".utf8).write(to: cfg, options: .atomic)
     try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: cfg.path)
     let p = Process()
-    p.executableURL = executable.appendingPathComponent("tunnel-client")
+    p.executableURL = client
     p.arguments = [
         "run", "--config", cfg.path,
         "--control-plane.tunnel-id", s.tunnelId,
@@ -1321,6 +1263,9 @@ func supervise() throws {
     }
     p.waitUntilExit()
     tunnelStatus(requestedStop ? "stopped" : "unexpected exit code \(p.terminationStatus)")
+    if !requestedStop {
+        throw ConfigError.invalid("Tunnel client stopped unexpectedly; see tunnel-status.txt.")
+    }
 }
 
 do {

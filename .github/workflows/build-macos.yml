@@ -11,10 +11,14 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 60
     env:
-      CARGO_BUILD_JOBS: "2"
+      CARGO_BUILD_JOBS: "3"
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_RELEASE_DEBUG: "0"
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: "3"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_PROFILE_RELEASE_STRIP: "debuginfo"
       CARGO_PROFILE_TEST_DEBUG: "0"
       MACOSX_DEPLOYMENT_TARGET: "27.0"
       DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
@@ -30,7 +34,8 @@ jobs:
           test "$(uname -m)" = arm64
           sw_vers
           xcodebuild -version
-          xcrun --sdk macosx --show-sdk-version
+          test "$(xcodebuild -version | head -1)" = "Xcode 27.1"
+          [[ "$(xcrun --sdk macosx --show-sdk-version)" == 27.* ]]
           df -h
           rustup toolchain install 1.99.1 --profile minimal --component clippy --target aarch64-apple-darwin
           rustup override set 1.99.1
@@ -43,7 +48,7 @@ jobs:
           xcrun swiftc -typecheck -swift-version 5 -target arm64-apple-macosx27.0 -framework AppKit -framework Security macos/ApertureConfig.swift
           xcrun swiftc -typecheck -swift-version 5 -target arm64-apple-macosx27.0 -framework AppKit macos/ApertureSetupLauncher.swift
           xcrun swiftc -typecheck -D APERTURE_CONFIG_TESTS -swift-version 5 -target arm64-apple-macosx27.0 -framework AppKit -framework Security macos/ApertureConfig.swift
-          python3 -m py_compile scripts/test-config-helper.py scripts/verify-macos-archive.py
+          python3 -m py_compile scripts/test-config-helper.py scripts/verify-macos-archive.py scripts/runtime_checks.py scripts/run-editor-tests.py
           bash -n scripts/build-macos.sh
       - name: Native lint
         run: cargo clippy --locked --manifest-path native/Cargo.toml --all-targets -- -D warnings
@@ -57,63 +62,18 @@ jobs:
           RUST_MIN_STACK: "16777216"
         run: |
           set -euo pipefail
-          # Rust's harness returns success even when filters match no tests.
-          checked() {
-            local package="$1" required="$2" case_name
-            shift 2
-            local report="$RUNNER_TEMP/$package-regressions.txt"
-            cargo test --locked --release --manifest-path upstreams/filmcraft/Cargo.toml \
-              --target aarch64-apple-darwin -p "$package" --lib -- "$@" --color never --format pretty --test-threads=1 | tee "$report"
-            grep -Eq '^test result: ok\. [1-9][0-9]* passed;' "$report" || { echo "No passing tests: $package" >&2; exit 1; }
-            for case_name in $required; do
-              grep -Fq "::$case_name ... ok" "$report" || { echo "Missing passing test: $package/$case_name" >&2; exit 1; }
-            done
-          }
-          checked filmcraft-automation '
-            aperture_partial_import_preserves_structured_error_over_mcp
-            aperture_delivery_must_match_the_resolved_start_path
-            lost_guarded_start_reply_signals_the_actual_worker
-            export_progress_and_cancel
-            lost_reply_does_not_replay_edit
-          '
-          checked filmcraft-export '
-            existing_primary_and_secondary_files_are_not_truncated
-            streaming_delivery_rejects_missing_and_replaced_destinations
-            an_earlier_component_is_rechecked_when_the_set_is_complete
-            guarded_movie_and_op_atom_check_delivery_in_the_real_exporter
-            a_displaced_reservation_is_an_error_and_the_replacement_is_kept
-            gif_output_goes_through_the_reserved_handle_and_a_displaced_path_is_an_error
-            op_atom_writes_one_file_per_essence
-            image_sequences_keep_alpha_when_asked
-            mp4_faststart_preserves_video_and_audio_for_every_output
-          ' exclusive_output_tests a_displaced_reservation_is_an_error gif_output_goes_through_the_reserved_handle \
-            op_atom_writes_one_file_per_essence image_sequences_keep_alpha_when_asked \
-            mp4_faststart_preserves_video_and_audio_for_every_output
-          checked filmcraft-engine '
-            aperture_guarded_exports_preserve_existing_actual_outputs
-            aperture_guarded_export_worker_start_failure_leaves_no_phantom_job
-            aperture_explicit_import_never_expands_a_numbered_sequence
-            lost_start_reply_cancels_only_owned_job_and_waits_for_terminal
-            ranges_resolve_and_sidecar_captions_are_written
-            caption_sidecars_keep_only_the_exported_interval
-            queue_cancels_a_running_export_and_retries_a_failed_one
-          ' aperture_guarded_export aperture_explicit_import lost_start_reply_cancels_only_owned_job \
-            ranges_resolve_and_sidecar_captions_are_written caption_sidecars_keep_only_the_exported_interval \
-            queue_cancels_a_running_export_and_retries_a_failed_one
-          checked filmcraft-ui-egui '
-            aperture_atomic_guard_reports_partial_import_and_obeys_stop_policy
-            aperture_atomic_guard_keeps_optional_warnings_distinct_from_failed_inputs
-            aperture_atomic_guard_rejects_an_intervening_edit
-            aperture_atomic_guard_checks_ui_before_input_admission
-            catalogs_are_well_formed
-            japanese_needs_an_installed_font
-            every_latin_and_cyrillic_catalog_renders_with_the_bundled_fonts
-          ' aperture_atomic_guard i18n::
+          # Select the complete app and the four suites once, not five disparate Cargo feature graphs.
+          report="$RUNNER_TEMP/aperturecut-compiled-tests.jsonl"
+          cargo test --locked --release --no-run --lib --bin filmcraft \
+            --manifest-path upstreams/filmcraft/Cargo.toml --target aarch64-apple-darwin \
+            -p filmcraft -p filmcraft-automation -p filmcraft-export -p filmcraft-engine -p filmcraft-ui-egui \
+            --message-format=json-render-diagnostics > "$report"
+          python3 scripts/run-editor-tests.py "$report"
       - name: Artifact checksum
         run: cd dist && shasum -a 256 ApertureCut-arm64.app.zip > SHA256SUMS.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ApertureCut-arm64-development
+          name: ApertureCut-arm64-release
           path: |
             dist/ApertureCut-arm64.app.zip
             dist/SHA256SUMS.txt

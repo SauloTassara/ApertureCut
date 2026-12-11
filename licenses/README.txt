@@ -1,8 +1,8 @@
-ApertureCut - third-party provenance (development preview)
+ApertureCut - third-party provenance (private build)
 2026-12-11
 
 FilmCraft
-  https://github.com/storytold/filmcraft/tree/649f2768dcfa3dfd41bbff4d8b8321d9b7393ab0
+  https://github.com/storytold/filmcraft/tree/a6a4bf038ed7edd16008a8452502921fd211cfc6
   The editor is built from this revision with the changes in
   patches/filmcraft-aperture.patch, including local control, guarded edits,
   import reporting, receipt integration and delivery checks for exports.
@@ -21,7 +21,7 @@ Palmier Pro - last-gpl-source
 OpenAI tunnel-client - v0.0.22, darwin/arm64
   https://github.com/openai/tunnel-client/releases/tag/v0.0.22
   The editor bundles tunnel-client and its cloudflared companion from the
-  checksum-pinned archive. The binaries are signed ad hoc for this preview.
+  checksum-pinned archive. The binaries are signed ad hoc for this private build.
   Their original LICENSE, NOTICE, licence report, SBOM and companion
   manifest are under OpenAI-Tunnel/. See also tunnel.lock.json in Resources.
 

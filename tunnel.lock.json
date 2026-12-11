@@ -3,5 +3,18 @@
   "asset": "tunnel-client-v0.0.22-darwin-arm64.zip",
   "sha256": "85541db39120f94203903ee81dffc941d26b1d26b3106c4c0721f1e1d44f2d6a",
   "bytes": 28486027,
-  "url": "https://github.com/openai/tunnel-client/releases/download/v0.0.22/tunnel-client-v0.0.22-darwin-arm64.zip"
+  "url": "https://github.com/openai/tunnel-client/releases/download/v0.0.22/tunnel-client-v0.0.22-darwin-arm64.zip",
+  "manifest_sha256": "04073cfbf4d2603f0054f80a4bef0aa5c07ca059fbe013ee4cbb35667a215164",
+  "cloudflared_version": "2026.10.2",
+  "cloudflared_commit": "002a5ccaf75a4e612bfa451063c1d82a2d13336b",
+  "executables": {
+    "tunnel-client": {
+      "sha256": "0ff8c3919f2629a6d2a0e4ee8830fb8feba9307d3aa3990ebe1ad0a73d1bebd2",
+      "text_sha256": "c12a715a03f4ef6736fc5fb32045f310e0be2eec180647ac03217332e5f48587"
+    },
+    "cloudflared": {
+      "sha256": "6c2fdf3c0074ea4b1c1a6d40f756a163c02c99f0c0ddbe0d8d48d95d7b337266",
+      "text_sha256": "bf4c3e6d10dc8b029b97ccbeb64a4229428322dbdcf9f40fe2a1354b50a7adcd"
+    }
+  }
 }

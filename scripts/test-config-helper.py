@@ -3,6 +3,10 @@ import fcntl
 import http.server
 import json
 import os
+import select
+import shlex
+import shutil
+import time
 from pathlib import Path
 import stat
 import subprocess
@@ -34,8 +38,128 @@ def run_helper(args, *, env, stdin=subprocess.DEVNULL):
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        timeout=20,
         env=env,
     )
+
+
+def test_local_relay(helper, env, expected_token):
+    """Exercise actual stdio initialize, not a cloud login or a live tools scan."""
+    relay = Path(helper).with_name("premiere-relay")
+    request = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+        "protocolVersion": "2025-06-18", "capabilities": {},
+        "clientInfo": {"name": "ApertureCut-offline-test", "version": "1.0"},
+    }}
+    with subprocess.Popen([str(relay)], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, text=True) as proc:
+        try:
+            proc.stdin.write(json.dumps(request) + "\n")
+            proc.stdin.flush()
+            if not select.select([proc.stdout], [], [], 15)[0]:
+                raise RuntimeError("stdio relay initialize timed out")
+            response = proc.stdout.readline()
+            assert_no_secrets(response, (expected_token,))
+            reply = json.loads(response)
+            if (reply.get("id") != 1 or reply["result"]["serverInfo"]["name"] != "Premiere"
+                    or "tools" not in reply["result"]["capabilities"]):
+                raise RuntimeError("unexpected stdio initialization result")
+            notice = '{"jsonrpc":"2.0","method":"notifications/initialized"}\n'
+            stdout, stderr = proc.communicate(notice, timeout=15)
+            assert_no_secrets(stdout + stderr, (expected_token,))
+            if proc.returncode != 0:
+                raise RuntimeError("relay did not stop cleanly at EOF")
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+
+
+def test_tunnel_supervisor(helper, env, work, support, expected_token):
+    """Use a disposable copy of the signed Swift helper with a strictly offline child."""
+    fake = work / "Synthetic MCP"
+    fake.mkdir(mode=0o700)
+    supervisor = fake / "aperture-config"
+    shutil.copy2(helper, supervisor)
+    status = support / "editor/Logs/tunnel-status.txt"
+    cmd = [str(supervisor), "--tunnel-supervise"]
+    missing = run_helper(cmd, env=env)
+    assert_no_secrets(missing.stdout + missing.stderr, (expected_token,))
+    if missing.returncode != 1 or "bundled companion missing" not in status.read_text():
+        raise RuntimeError("supervisor did not diagnose missing companion")
+    companion = fake / "cloudflared"
+    companion.write_text("#!/bin/sh\nexit 99\n")
+    companion.chmod(0o700)
+    missing = run_helper(cmd, env=env)
+    assert_no_secrets(missing.stdout + missing.stderr, (expected_token,))
+    if missing.returncode != 1 or "bundled client missing" not in status.read_text():
+        raise RuntimeError("supervisor did not diagnose missing client")
+
+    # Only synthetic data is available to this child. No network calls; no token in arguments.
+    client = fake / "tunnel-client"
+    fixture = fake / "client.py"
+    client.write_text("#!/bin/sh\nexec " + shlex.quote(sys.executable) + " -I -B "
+                      + shlex.quote(str(fixture)) + ' "$@"\n')
+    client.chmod(0o700)
+    fixture.write_text(r'''
+import json, os, stat, sys, time
+from pathlib import Path
+here = Path(__file__).parent
+argv = sys.argv[1:]
+def value(key):
+    return argv[argv.index(key) + 1]
+home = Path(os.environ["HOME"])
+settings = json.loads((home / "Library/Application Support/ApertureCut/mcp-settings.json").read_text())
+assert os.environ["CONTROL_PLANE_API_KEY"] == settings["runtimeKey"]
+assert os.environ["APERTURE_AUTH"] == "Bearer " + settings["localBearer"]
+assert "APERTURE_UNRELATED_TEST" not in os.environ
+assert not any(any(settings[k] in arg for k in ("runtimeKey", "localBearer")) for arg in argv)
+assert argv[0] == "run" and "--cloudflared.managed" in argv
+assert value("--control-plane.tunnel-id") == "tun_synthetic_01"
+assert Path(value("--cloudflared.path")).samefile(here / "cloudflared")
+assert value("--mcp.server-url") == "http://127.0.0.1:19790/mcp"
+assert value("--mcp.extra-headers") == value("--mcp.discovery-extra-headers") == "Authorization: env:APERTURE_AUTH"
+assert value("--health.listen-addr") == "127.0.0.1:0"
+config = Path(value("--config"))
+assert Path(value("--health.url-file")).parent == config.parent
+assert stat.S_IMODE(config.parent.stat().st_mode) == 0o700
+assert stat.S_IMODE(config.stat().st_mode) == 0o600 and config.read_text().strip() == "{}"
+if (here / "stop-early").is_file():
+    sys.exit(17)
+(here / "started").write_text(str(config))
+time.sleep(25)
+''', encoding="utf-8")
+    for early in (False, True):
+        if early:
+            (fake / "stop-early").touch()
+        with subprocess.Popen(cmd, env=dict(env, APERTURE_UNRELATED_TEST="absent-in-child"),
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              text=True) as proc:
+            try:
+                if early:
+                    # Keep stdin open: this must be a child failure, not application shutdown.
+                    proc.wait(timeout=15)
+                else:
+                    end = time.monotonic() + 15
+                    while time.monotonic() < end and proc.poll() is None:
+                        if (fake / "started").is_file() and status.read_text().rstrip().endswith(" not ready"):
+                            break
+                        time.sleep(0.05)
+                    else:
+                        raise RuntimeError("offline tunnel invocation did not reach unready state")
+                out, err = proc.communicate(timeout=12)
+                final = status.read_text()
+                assert_no_secrets(out + err + final, (expected_token,))
+                if stat.S_IMODE(status.stat().st_mode) != 0o600:
+                    raise RuntimeError("unsafe diagnostics permissions")
+                if early:
+                    if proc.returncode != 1 or "unexpected exit code 17" not in final:
+                        raise RuntimeError("supervisor reported unexpected child exit as success")
+                elif proc.returncode != 0 or " stopped" not in final or Path((fake / "started").read_text()).exists():
+                    raise RuntimeError("unclean tunnel shutdown or leftover temporary config")
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
 
 
 helper = os.path.abspath(sys.argv[1])
@@ -59,6 +183,9 @@ with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as wor
         if missing.returncode != 2:
             raise RuntimeError(f"{flag} on fresh HOME returned {missing.returncode}, expected 2")
 
+    no_config = run_helper([str(Path(helper).with_name("premiere-relay"))], env=env)
+    if no_config.returncode != 1 or "enable local Premiere MCP first" not in no_config.stderr:
+        raise RuntimeError("relay did not explain how to enable local MCP")
     support_dir = Path(home, "Library/Application Support/ApertureCut")
     support_dir.parent.mkdir(parents=True, mode=0o700)
     support_dir.mkdir(mode=0o700)
@@ -154,6 +281,10 @@ with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as wor
         tok_res = run_helper([helper, "--local-token"], env=env)
         if tok_res.returncode != 0 or tok_res.stdout.strip() != token_1:
             raise RuntimeError("--local-token did not match saved localBearer")
+
+        test_local_relay(helper, env, token_1)
+        test_tunnel_supervisor(helper, env, work, support_dir, token_1)
+        print("Passed: relay stdio initialize/EOF and offline supervisor launch, argv, readiness and exit checks.")
 
         # A disconnected volume fails closed. Reconnecting does not rewrite any settings.
         original = settings_path.read_bytes()
@@ -423,8 +554,16 @@ with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as wor
                 raise RuntimeError(f"--print-instructions failed for {lang}: {ins.stderr}")
             out = ins.stdout
             assert_no_secrets(out, (token_1, token_2, token_3))
+            command_lines = [line for line in out.splitlines() if line.startswith("Codex CLI: ")]
+            if (len(command_lines) != 1
+                    or shlex.split(command_lines[0].removeprefix("Codex CLI: ")) != [
+                        "codex", "mcp", "add", "Premiere", "--", expected_relay
+                    ] or expected_relay not in out.splitlines()):
+                raise RuntimeError(f"invalid standalone path or quoted Codex command for {lang}")
             restart = {"en": "restart", "es": "reinicia", "ja": "再起動", "it": "riavvia"}[lang]
-            for required in ("Premiere", "STDIO", expected_relay, "OpenAI Secure MCP Tunnel", "ApertureCut MCP Setup", restart):
+            for required in ("Premiere", "STDIO", "args", "env", "cwd", expected_relay,
+                             "codex mcp add Premiere -- ", "OpenAI Secure MCP Tunnel",
+                             "Tunnel ID", "Runtime API Key", "ApertureCut MCP Setup", restart):
                 if required not in out:
                     raise RuntimeError(f"--print-instructions ({lang}) missing {required!r}")
 

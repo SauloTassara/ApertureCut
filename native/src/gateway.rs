@@ -12,7 +12,7 @@ use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 use tower_http::limit::RequestBodyLimitLayer;
 
-const OWN:&[&str]=&["premiere_snapshot","premiere_receipt","premiere_plan_dialogue_cuts","premiere_media_search","premiere_cancel"];
+const OWN:&[&str]=&["premiere_visual_search","premiere_snapshot","premiere_receipt","premiere_plan_dialogue_cuts","premiere_media_search","premiere_cancel"];
 
 type ActiveMap=Arc<std::sync::Mutex<std::collections::BTreeMap<String,CancellationToken>>>;
 struct ActiveOperation { active:ActiveMap, id:String }
@@ -60,6 +60,7 @@ fn error(msg:impl Into<String>)->CallToolResponse{
 }
 fn own_tools()->Result<Vec<Tool>,ErrorData>{
     let defs=[
+        crate::visual::schema(),
         json!({"name":"premiere_snapshot","description":"Inspect the real open document and obtain the session-bound revision required by a mutation. Engine commands compare revisions in the same GUI-thread request. Synthetic UI inputs are separate; do not use manual UI simultaneously with those tools.","inputSchema":{"type":"object","properties":{},"additionalProperties":false},"annotations":{"readOnlyHint":true}}),
         json!({"name":"premiere_cancel","description":"Signal cancellation of an in-flight operation by its operation_id. The signal is not proof of completion; inspect the receipt afterwards.","inputSchema":{"type":"object","properties":{"operation_id":{"type":"string"}},"required":["operation_id"],"additionalProperties":false},"annotations":{"readOnlyHint":false,"idempotentHint":true}}),
         json!({"name":"premiere_receipt","description":"Look up an operation ID in the durable editor journal. Pending or unknown means inspect first; do not retry blindly.","inputSchema":{"type":"object","properties":{"operation_id":{"type":"string"}},"required":["operation_id"],"additionalProperties":false},"annotations":{"readOnlyHint":true}}),
@@ -130,6 +131,35 @@ impl<H:ServerHandler+Clone> ServerHandler for Gateway<H>{
         // All actual editor calls share one gate. Holding it over the editor response
         // prevents one MCP client's render or edit from racing another MCP client.
         let mut ledger=self.ledger.clone().lock_owned().await;
+        if name == "premiere_visual_search" {
+            if !self.policy.can_list("render_frame") {
+                return Ok(error("frame rendering disabled by local operator policy"));
+            }
+            let q = match crate::visual::Query::parse(args) {
+                Ok(q) => q,
+                Err(e) => return Ok(error(e)),
+            };
+            let work = async {
+                let before = self.snapshot(ctx.clone(), &ledger).await?;
+                if !q.in_sequence(&before["document"]["sequence"]) {
+                    return Err(String::from("choose times within the active sequence"));
+                }
+                let hits = q.search(&self.inner, &ctx).await.map_err(String::from)?;
+                let after = self.snapshot(ctx.clone(), &ledger).await?;
+                if before["document"]["apertureGuard"] != after["document"]["apertureGuard"] {
+                    return Err(String::from("editor changed during sampling; discard results and refresh"));
+                }
+                Ok(hits)
+            };
+            return Ok(tokio::select! {
+                _ = ctx.ct.cancelled() => error("visual search cancelled"),
+                checked = tokio::time::timeout(self.deadline.min(Duration::from_secs(30)),work) => match checked {
+                    Ok(Ok(hits)) => result(hits),
+                    Ok(Err(e)) => error(e),
+                    Err(_) => error("visual sampling timed out; compare fewer times"),
+                }
+            });
+        }
         if name=="premiere_snapshot"{return Ok(match self.snapshot(ctx,&ledger).await{Ok(mut v)=>{if let Some(d)=v["document"].as_object_mut(){d.remove("apertureGuard");}result(v)},Err(e)=>error(e)});}
         if name=="premiere_receipt"{
             let id=args["operation_id"].as_str().unwrap_or("");
