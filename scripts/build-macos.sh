@@ -1,12 +1,37 @@
 #!/bin/bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+[[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] || { echo "Build requires an Apple Silicon Mac."; exit 1; }
+export MACOSX_DEPLOYMENT_TARGET=27.0
+# The offline check must use the same Swift sources and imports as the package.
+swift_app() {
+  xcrun swiftc -swift-version 5 -target arm64-apple-macosx27.0 -framework AppKit "$@"
+}
+swift_config() {
+  swift_app -framework Security -import-objc-header "$ROOT/macos/ApertureLease.h" \
+    "$ROOT/macos/ApertureConfig.swift" "$@"
+}
+swift_setup() {
+  swift_app "$ROOT/macos/ApertureSetupLauncher.swift" "$@"
+}
+
+if [[ "${1:-}" == --swift-preflight ]]; then
+  plutil -lint "$ROOT/macos/Info.plist" "$ROOT/macos/SetupInfo.plist"
+  swift_config -typecheck
+  swift_setup -typecheck
+  swift_config -typecheck -D APERTURE_CONFIG_TESTS
+  python3 "$ROOT/scripts/check-swift-lease.py"
+  exit 0
+fi
+if (( $# != 0 )); then
+  echo "Usage: bash scripts/build-macos.sh [--swift-preflight]" >&2
+  exit 64
+fi
+
 FC="$ROOT/upstreams/filmcraft"
 read -r PIN TUNNEL_ASSET TUNNEL_URL < <(python3 "$ROOT/scripts/runtime_checks.py" --source-ids)
 ARCHIVE="$ROOT/runtime/$TUNNEL_ASSET"
-[[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] || { echo "Build requires an Apple Silicon Mac."; exit 1; }
 command -v cargo >/dev/null; command -v rustup >/dev/null; xcodebuild -version; xcrun --sdk macosx --show-sdk-version
-export MACOSX_DEPLOYMENT_TARGET=27.0
 mkdir -p "$ROOT/upstreams" "$ROOT/runtime" "$ROOT/build" "$ROOT/dist"
 if [[ ! -d "$FC/.git" ]]; then
   git init "$FC"; git -C "$FC" remote add origin https://github.com/storytold/filmcraft.git
@@ -64,8 +89,8 @@ SETUP_APP="$BUNDLE_DIR/ApertureCut MCP Setup.app"
 SETUP_BIN="$SETUP_APP/Contents/MacOS"
 SETUP_RES="$SETUP_APP/Contents/Resources"
 mkdir -p "$BIN" "$RES" "$SETUP_BIN" "$SETUP_RES" "$STAGE/tunnel"
-xcrun swiftc -O -swift-version 5 -target arm64-apple-macosx27.0 -framework AppKit -framework Security "$ROOT/macos/ApertureConfig.swift" -o "$BIN/aperture-config"
-xcrun swiftc -O -swift-version 5 -target arm64-apple-macosx27.0 -framework AppKit "$ROOT/macos/ApertureSetupLauncher.swift" -o "$SETUP_BIN/aperture-mcp-setup"
+swift_config -O -o "$BIN/aperture-config"
+swift_setup -O -o "$SETUP_BIN/aperture-mcp-setup"
 ditto -x -k "$ARCHIVE" "$STAGE/tunnel"
 # runtime_checks.py has already verified the exact seven flat archive entries.
 runtime_dir="$STAGE/tunnel"
@@ -102,7 +127,7 @@ printf "APPL????" > "$SETUP_APP/Contents/PkgInfo"
 # The synthetic writer must not be reachable in either shipping bundle. Build it
 # outside BUNDLE_DIR, test it against the production reader, then discard with STAGE.
 TEST_CONFIG="$STAGE/aperture-config-tests"
-xcrun swiftc -D APERTURE_CONFIG_TESTS -O -swift-version 5 -target arm64-apple-macosx27.0 -framework AppKit -framework Security "$ROOT/macos/ApertureConfig.swift" -o "$TEST_CONFIG"
+swift_config -D APERTURE_CONFIG_TESTS -O -o "$TEST_CONFIG"
 # The relay reuses the release-profile native dependencies from the tests above.
 cargo build --locked --release --manifest-path "$ROOT/native/Cargo.toml" --target aarch64-apple-darwin --bin premiere-relay
 export CARGO_TARGET_DIR="$ROOT/build/cargo-editor"

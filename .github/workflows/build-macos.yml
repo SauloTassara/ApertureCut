@@ -44,12 +44,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          plutil -lint macos/Info.plist macos/SetupInfo.plist
-          xcrun swiftc -typecheck -swift-version 5 -target arm64-apple-macosx27.0 -framework AppKit -framework Security macos/ApertureConfig.swift
-          xcrun swiftc -typecheck -swift-version 5 -target arm64-apple-macosx27.0 -framework AppKit macos/ApertureSetupLauncher.swift
-          xcrun swiftc -typecheck -D APERTURE_CONFIG_TESTS -swift-version 5 -target arm64-apple-macosx27.0 -framework AppKit -framework Security macos/ApertureConfig.swift
-          python3 -m py_compile scripts/test-config-helper.py scripts/verify-macos-archive.py scripts/runtime_checks.py scripts/run-editor-tests.py
           bash -n scripts/build-macos.sh
+          bash scripts/build-macos.sh --swift-preflight
+          python3 -m py_compile scripts/check-swift-lease.py scripts/test-config-helper.py scripts/verify-macos-archive.py scripts/runtime_checks.py scripts/run-editor-tests.py
       - name: Native lint
         run: cargo clippy --locked --manifest-path native/Cargo.toml --all-targets -- -D warnings
       - name: Compile, test and package native editor

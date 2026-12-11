@@ -410,15 +410,7 @@ func realRelayPath() -> String {
 // The editor passes its already-locked open file description on stdin.
 func verifyEditorLease() throws {
     let path = try editorLockPath()
-    var held = Darwin.stat()
-    var named = Darwin.stat()
-    guard Darwin.fstat(STDIN_FILENO, &held) == 0,
-          Darwin.lstat(path, &named) == 0,
-          held.st_dev == named.st_dev,
-          held.st_ino == named.st_ino,
-          (held.st_mode & S_IFMT) == S_IFREG,
-          held.st_uid == Darwin.geteuid(),
-          Darwin.flock(STDIN_FILENO, LOCK_EX | LOCK_NB) == 0 else {
+    guard path.withCString({ apertureEditorLeaseMatches(STDIN_FILENO, $0) }) else {
         throw ConfigError.leaseRequired(L.pick(
             "Editor configuration lease is missing or busy. Quit ApertureCut and launch configuration through ApertureCut.",
             es: "El bloqueo de configuración del editor falta o está ocupado. Cierra ApertureCut e inicia la configuración desde ApertureCut.",
@@ -771,6 +763,8 @@ func save(_ s: Settings) throws {
         throw ConfigError.unsafeFile("Temporary settings file changed before atomic rename.")
     }
 
+    // The dialog may have stayed open while the named lock was replaced.
+    try verifyEditorLease()
     guard Darwin.rename(tmpPath, targetPath) == 0 else {
         throw ConfigError.io("Atomic rename of mcp-settings.json failed.")
     }
@@ -1031,7 +1025,8 @@ func configure() throws {
         stack.alignment = .leading
         stack.spacing = 8
         stack.frame = NSRect(x: 0, y: 0, width: 480, height: 350)
-        for f in [menu, access, folders, tunnel, key] {
+        let fields: [NSControl] = [menu, access, folders, tunnel, key]
+        for f in fields {
             f.widthAnchor.constraint(equalToConstant: 470).isActive = true
         }
 

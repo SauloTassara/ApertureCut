@@ -211,6 +211,11 @@ with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as wor
     )
 
     with lock_path.open("w") as lease, lock_path.open("w") as unheld:
+        # The helper checks an inherited lease. It must not create its own.
+        no_lease = run_helper([writer, "--apply-settings-file", str(req_initial)], env=env, stdin=lease)
+        if no_lease.returncode != 1 or settings_path.exists():
+            raise RuntimeError("an unlocked editor.lock was treated as a lease")
+        assert_no_secrets(no_lease.stdout + no_lease.stderr)
         fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
         # Verify --check-config-lease.
@@ -567,7 +572,17 @@ with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as wor
                 if required not in out:
                     raise RuntimeError(f"--print-instructions ({lang}) missing {required!r}")
 
-    # 7.Loopback /readyz probe check.
+        # The parent still owns the lock after all writer processes exited.
+        try:
+            fcntl.flock(unheld, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            pass
+        else:
+            raise RuntimeError("the helper released the editor's exclusive lock")
+    with lock_path.open("a") as next_editor:
+        fcntl.flock(next_editor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    # 7. Loopback /readyz probe check.
     class Ready(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             self.send_response(self.server.status if self.path == "/readyz" else 404)

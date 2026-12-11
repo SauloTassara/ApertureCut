@@ -27,7 +27,11 @@ Requires Apple Silicon (`arm64`), macOS 27, Xcode with the matching SDK, Python 
 
 Transfer this project including `licenses`, `native`, `macos`, `scripts`, `patches`, and both lock manifests (`upstreams.lock.json`, `tunnel.lock.json`). You do not need to transfer `upstreams/` or Rust `target/`/`build/` caches; `scripts/build-macos.sh` fetches the pinned FilmCraft commit (`a6a4bf038ed7edd16008a8452502921fd211cfc6`) when absent and verifies the exact integrated tree (`patches/filmcraft-tree.txt`) with `--locked` builds.
 
-Run:
+Before a paid run, use `bash scripts/build-macos.sh --swift-preflight` on an Apple Silicon Mac with Xcode 27.1. It checks the property lists, type-checks the shipping helper, test writer and launcher with the package flags, then builds and exercises the file-lock bridge in isolation. It does not fetch, package or start the editor.
+
+On Linux, `python3 scripts/check-swift-lease.py` with a C compiler and Swift 6 checks the lock protocol and parses the Apple sources offline. It cannot type-check AppKit, Security or Darwin. Only an Apple SDK run can clear that gate.
+
+For the full build:
 
     bash scripts/build-macos.sh
 
