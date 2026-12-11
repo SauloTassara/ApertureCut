@@ -36,6 +36,14 @@ impl ServerHandler for Relay{
         match reply{Ok(r)=>Ok(r),Err(_)=>{*lock=None;Err(ErrorData::internal_error("local gateway disconnected; open the editor and retry discovery",None))}}
     }
     async fn call_tool(&self,p:CallToolRequestParams,ctx:RequestContext<RoleServer>)->Result<CallToolResponse,ErrorData>{
+        // The busy connection serializes data-plane requests. Cancellation must
+        // reach the gateway while the operation still owns that connection.
+        if p.name == "premiere_cancel" {
+            let connection = self.connect().await?;
+            return connection.call_tool_once(p).await.map_err(|_| {
+                ErrorData::internal_error("cancel delivery uncertain; inspect the operation receipt", None)
+            });
+        }
         let mut lock=self.connection.lock().await;
         if lock.as_ref().is_none_or(|c|c.is_closed()){*lock=Some(self.connect().await?);}
         let op=p.arguments.as_ref().and_then(|a|a.get("operation_id")).and_then(serde_json::Value::as_str).map(str::to_owned);
@@ -78,4 +86,42 @@ pub async fn run()->Result<(),String>{
     let relay=Relay::new(token.trim().to_owned(),19790)?;
     relay.serve(stdio()).await.map_err(|_|"MCP initialization failed")?.waiting().await.map_err(|_|"MCP relay stopped unexpectedly")?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn explicit_cancel_reaches_gateway_while_data_connection_is_busy() {
+        use crate::{Access, Gateway, GatewayConfig, Policy};
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let token = "a".repeat(64);
+        #[derive(Clone)]
+        struct Editor;
+        impl ServerHandler for Editor {}
+        let app = crate::gateway::router(
+            Gateway::new(Editor, Policy::new(Access::Full, vec![]).unwrap()),
+            GatewayConfig { port, bearer: token.clone() },
+            tokio_util::sync::CancellationToken::new(),
+        ).unwrap();
+        let http = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let relay = Relay::new(token, port).unwrap();
+        let busy = relay.connection.clone().lock_owned().await;
+        let (client_io, server_io) = tokio::io::duplex(8192);
+        let server = tokio::spawn(async move { relay.serve(server_io).await.unwrap().waiting().await });
+        let client = ().serve(client_io).await.unwrap();
+        let args = serde_json::json!({"operation_id":"cancel-test"}).as_object().unwrap().clone();
+        let reply = tokio::time::timeout(Duration::from_secs(5),
+            client.call_tool_once(CallToolRequestParams::new("premiere_cancel").with_arguments(args)))
+            .await.unwrap().unwrap();
+        let CallToolResponse::Complete(reply) = reply else { panic!("missing response") };
+        let wire = serde_json::to_string(&reply).unwrap();
+        assert!(wire.contains("signal_sent") && wire.contains("false"), "{wire}");
+        drop(busy);
+        drop(client);
+        server.abort();
+        http.abort();
+    }
 }
