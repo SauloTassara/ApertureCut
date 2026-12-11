@@ -53,6 +53,11 @@ func token() throws -> String {
     guard SecRandomCopyBytes(kSecRandomDefault, data.count, &data) == errSecSuccess else { throw ConfigError.random }
     return data.map { String(format: "%02x", $0) }.joined()
 }
+func canonicalRoot(_ path: String) throws -> String {
+    guard path.hasPrefix("/"), let ptr = path.withCString({ Darwin.realpath($0, nil) }) else { throw ConfigError.invalid }
+    defer { Darwin.free(ptr) }
+    return String(cString: ptr)
+}
 func alert(_ title: String, _ body: String) {
     let a = NSAlert(); a.messageText = title; a.informativeText = body; a.runModal()
 }
@@ -66,6 +71,7 @@ func configure() throws {
     app.setActivationPolicy(.accessory)
     app.activate(ignoringOtherApps: true)
     var s = try load() ?? Settings()
+    let previous = s
     let local = NSButton(checkboxWithTitle: "Enable Premiere MCP", target: nil, action: nil)
     local.state = s.localEnabled ? .on : .off
     let access = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -79,9 +85,10 @@ func configure() throws {
     folders.placeholderString = "One absolute approved folder per line"
     folders.lineBreakMode = .byWordWrapping
     folders.maximumNumberOfLines = 4
-    let stack = NSStackView(views: [local, access, NSTextField(labelWithString: "Approved media folders:"), folders, remote, tunnel, key, NSTextField(labelWithString: "ChatGPT desktop: " + chatGPTStatus())])
+    let rotate = NSButton(checkboxWithTitle: "Rotate local MCP token on save", target: nil, action: nil)
+    let stack = NSStackView(views: [local, access, rotate, NSTextField(labelWithString: "Approved media folders:"), folders, remote, tunnel, key, NSTextField(labelWithString: "ChatGPT desktop: " + chatGPTStatus())])
     stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 10
-    stack.frame = NSRect(x: 0, y: 0, width: 450, height: 280)
+    stack.frame = NSRect(x: 0, y: 0, width: 450, height: 310)
     for f in [tunnel, key, folders] { f.widthAnchor.constraint(equalToConstant: 440).isActive = true }
     let a = NSAlert()
     a.messageText = "ApertureCut · AI connections"
@@ -94,7 +101,7 @@ func configure() throws {
             let panel = NSOpenPanel()
             panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.allowsMultipleSelection = true
             if panel.runModal() == .OK {
-                folders.stringValue = (folders.stringValue.split(separator: "\n").map(String.init) + panel.urls.map { $0.resolvingSymlinksInPath().path }).joined(separator: "\n")
+                folders.stringValue = (folders.stringValue.split(separator: "\n").map(String.init) + panel.urls.map { $0.path }).joined(separator: "\n")
             }
             continue
         }
@@ -106,6 +113,7 @@ func configure() throws {
     s.approvedRoots = folders.stringValue.split(separator: "\n").map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     s.tunnelEnabled = s.localEnabled && remote.state == .on
     s.tunnelId = tunnel.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+    if s.tunnelId != previous.tunnelId { s.runtimeKey = "" }
     if !key.stringValue.isEmpty { s.runtimeKey = key.stringValue }
     if s.tunnelEnabled && (s.tunnelId.isEmpty || s.runtimeKey.isEmpty) { throw ConfigError.invalid }
     // Resolve only directories explicitly approved by the local operator.
@@ -114,7 +122,7 @@ func configure() throws {
     for path in s.approvedRoots {
         var isDir: ObjCBool = false
         guard path.hasPrefix("/"), path != "/", FileManager.default.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue else { throw ConfigError.invalid }
-        let resolved = URL(fileURLWithPath: path, isDirectory: true).resolvingSymlinksInPath().standardizedFileURL.path
+        let resolved = try canonicalRoot(path)
         guard resolved != "/", FileManager.default.fileExists(atPath: resolved, isDirectory: &isDir), isDir.boolValue else { throw ConfigError.invalid }
         if !resolvedRoots.contains(resolved) { resolvedRoots.append(resolved) }
     }
@@ -125,18 +133,48 @@ func configure() throws {
         c.addButton(withTitle: "Enable"); c.addButton(withTitle: "Cancel")
         guard c.runModal() == .alertFirstButtonReturn else { return }
     }
-    if s.localBearer.isEmpty { s.localBearer = try token() }
+    if s.localBearer.isEmpty || rotate.state == .on || s.localEnabled != previous.localEnabled ||
+        s.access != previous.access || s.approvedRoots != previous.approvedRoots ||
+        s.tunnelEnabled != previous.tunnelEnabled || s.tunnelId != previous.tunnelId {
+        s.localBearer = try token()
+    }
     try save(s)
-    alert("Saved", "Connections are active only while ApertureCut is open. Restart the editor if it is already running. Connect ChatGPT once using its official custom MCP tunnel settings.")
+    alert("Saved", "Connections are active only while ApertureCut is open. Restart any running Codex relay after changing the local token. Connect ChatGPT using its official custom MCP tunnel settings.")
 }
 func writeJSON<T: Encodable>(_ value: T) throws {
     let data = try JSONEncoder().encode(value)
     FileHandle.standardOutput.write(data)
 }
+// Persist only bounded, non-secret status. Do not copy raw child logs.
+func tunnelStatus(_ state: String) {
+    let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/ApertureCut/editor/Logs")
+    do {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let target = dir.appendingPathComponent("tunnel-status.txt")
+        try Data((ISO8601DateFormatter().string(from: Date()) + " " + state + "\n").utf8).write(to: target, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+    } catch { fputs("Unable to record tunnel status.\n", stderr) }
+}
+func probeReady(_ file: URL) -> Bool {
+    guard let raw = try? String(contentsOf: file, encoding: .utf8),
+        var u = URLComponents(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+        u.scheme == "http", u.host == "127.0.0.1",
+        let port = u.port, (1...65535).contains(port),
+        u.user == nil, u.password == nil else { return false }
+    u.path = "/readyz"; u.query = nil; u.fragment = nil
+    guard let url = u.url else { return false }
+    let probe = Process()
+    probe.executableURL = URL(fileURLWithPath: "/usr/bin/curl")
+    probe.arguments = ["--disable","--silent","--fail","--noproxy","*","--proto","=http","--max-time","2","--output","/dev/null",url.absoluteString]
+    probe.standardInput = FileHandle.nullDevice; probe.standardOutput = FileHandle.nullDevice; probe.standardError = FileHandle.nullDevice
+    do { try probe.run(); probe.waitUntilExit(); return probe.terminationStatus == 0 } catch { return false }
+}
 func supervise() throws {
     guard let s = try load(), s.localEnabled, s.tunnelEnabled,
         !s.tunnelId.isEmpty, !s.runtimeKey.isEmpty else { throw ConfigError.invalid }
     let executable = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+    let companion = executable.appendingPathComponent("cloudflared")
+    guard FileManager.default.isExecutableFile(atPath: companion.path) else { tunnelStatus("bundled companion missing"); throw ConfigError.invalid }
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("aperture-tunnel-" + UUID().uuidString)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
     defer { try? FileManager.default.removeItem(at: dir) }
@@ -146,32 +184,44 @@ func supervise() throws {
     let p = Process()
     p.executableURL = executable.appendingPathComponent("tunnel-client")
     p.arguments = ["run","--config",cfg.path,"--control-plane.tunnel-id",s.tunnelId,
+        "--cloudflared.managed","--cloudflared.path",companion.path,
         "--mcp.server-url","http://127.0.0.1:19790/mcp",
         "--mcp.extra-headers","Authorization: env:APERTURE_AUTH",
         "--mcp.discovery-extra-headers","Authorization: env:APERTURE_AUTH",
         "--health.listen-addr","127.0.0.1:0",
         "--health.url-file",dir.appendingPathComponent("health.url").path]
     var env = ProcessInfo.processInfo.environment.filter { ["HOME","USER","PATH","TMPDIR","LANG"].contains($0.key) }
+    env["PATH"] = executable.path + ":/usr/bin:/bin:/usr/sbin:/sbin"
     env["CONTROL_PLANE_API_KEY"] = s.runtimeKey
     env["APERTURE_AUTH"] = "Bearer " + s.localBearer
     p.environment = env
     p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
     p.standardInput = FileHandle.nullDevice
-    try p.run()
+    tunnelStatus("starting; readiness unconfirmed")
+    do { try p.run() } catch { tunnelStatus("launch failed"); throw error }
     let stop = DispatchSemaphore(value: 0)
     DispatchQueue.global().async {
         _ = FileHandle.standardInput.readDataToEndOfFile()
         stop.signal()
     }
+    var nextProbe = Date()
+    var requestedStop = false
     while p.isRunning {
         if stop.wait(timeout: .now() + 0.5) == .success {
+            requestedStop = true
             if p.isRunning { p.terminate() }
             for _ in 0..<20 { if !p.isRunning { break }; Thread.sleep(forTimeInterval: 0.1) }
             if p.isRunning { Darwin.kill(p.processIdentifier, SIGKILL) }
             break
         }
+        if Date() >= nextProbe {
+            let ready = probeReady(dir.appendingPathComponent("health.url"))
+            tunnelStatus(ready ? "ready" : "not ready")
+            nextProbe = Date().addingTimeInterval(5)
+        }
     }
     p.waitUntilExit()
+    tunnelStatus(requestedStop ? "stopped" : "unexpected exit code \(p.terminationStatus)")
 }
 do {
     switch CommandLine.arguments.dropFirst().first ?? "--configure" {
@@ -182,6 +232,10 @@ do {
         guard let s = try load(), s.localEnabled, s.localBearer.count == 64 else { exit(2) }
         print(s.localBearer)
     case "--detect-clients": print(chatGPTStatus())
+    case "--canonical-root":
+        guard CommandLine.arguments.count == 3 else { exit(64) }
+        print(try canonicalRoot(CommandLine.arguments[2]))
+    case "--busy": alert("ApertureCut is open", "Quit the editor before changing MCP settings.")
     case "--tunnel-supervise": try supervise()
     case "--configure": try configure()
     default: exit(64)

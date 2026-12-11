@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest,Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap,VecDeque};
 use uuid::Uuid;
 
 #[derive(Clone,Debug,Serialize,Deserialize,PartialEq)]
@@ -25,13 +25,16 @@ pub fn digest(value:&Value)->String {
 }
 pub struct Ledger {
     journal: Option<std::fs::File>,
+    _lease: Option<std::fs::File>,
+    recent_results: VecDeque<String>,
+    reserved_this_session: usize,
     poisoned: bool,
     session:String,
     receipts:BTreeMap<String,Receipt>,
 }
 impl Default for Ledger { fn default()->Self{Self::new()} }
 impl Ledger{
-    pub fn new()->Self{Self{journal:None,poisoned:false,session:Uuid::new_v4().to_string(),receipts:BTreeMap::new()}}
+    pub fn new()->Self{Self{journal:None,_lease:None,recent_results:VecDeque::new(),reserved_this_session:0,poisoned:false,session:Uuid::new_v4().to_string(),receipts:BTreeMap::new()}}
     pub fn open(path: &std::path::Path) -> std::io::Result<Self> {
         use std::io::{BufRead, BufReader, Seek, SeekFrom};
         let mut options = std::fs::OpenOptions::new();
@@ -41,6 +44,12 @@ impl Ledger{
             use std::os::unix::fs::OpenOptionsExt;
             options.mode(0o600);
         }
+        // Stable lease survives atomic journal replacement. All new versions
+        // take it before opening the journal itself.
+        let mut lock_name=path.as_os_str().to_os_string();
+        lock_name.push(".lock");
+        let lease=options.open(std::path::PathBuf::from(lock_name))?;
+        lease.try_lock()?;
         let mut file = options.open(path)?;
         file.try_lock()?;
         #[cfg(unix)]
@@ -62,7 +71,7 @@ impl Ledger{
                     return Err(std::io::Error::other("invalid operation id in journal"));
                 }
                 committed += line.len() as u64;
-                ledger.receipts.insert(receipt.operation_id.clone(), receipt);
+                ledger.remember(receipt);
             }
         }
         if file.metadata()?.len() != committed {
@@ -77,8 +86,61 @@ impl Ledger{
             }
         }
         ledger.journal = Some(file);
+        ledger._lease=Some(lease);
+        if committed>8*1024*1024 { ledger.compact(path)?; }
         Ok(ledger)
     }
+    // Keep every operation's fingerprint and outcome indefinitely. Bound
+    // response bodies independently: forgetting an ID would permit replay.
+    fn remember(&mut self, receipt: Receipt) {
+        let id=receipt.operation_id.clone();
+        self.recent_results.retain(|v|v!=&id);
+        if receipt.result.is_some(){self.recent_results.push_back(id.clone());}
+        self.receipts.insert(id,receipt);
+        while self.recent_results.len()>128{
+            if let Some(old)=self.recent_results.pop_front()
+                && let Some(r)=self.receipts.get_mut(&old){r.result=None;}
+        }
+    }
+
+    fn compact(&mut self,path:&std::path::Path)->std::io::Result<()>{
+        use std::io::Write;
+        let mut name=path.as_os_str().to_os_string();
+        name.push(format!(".compact-{}",Uuid::new_v4()));
+        let tmp=std::path::PathBuf::from(name);
+        let mut options=std::fs::OpenOptions::new();
+        options.read(true).write(true).create_new(true);
+        #[cfg(unix)]{
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut next=options.open(&tmp)?;
+        let written=(||->std::io::Result<()>{
+            next.try_lock()?;
+            for receipt in self.receipts.values(){
+                serde_json::to_writer(&mut next,receipt)?;
+                next.write_all(b"\n")?;
+            }
+            next.sync_all()
+        })();
+        if let Err(e)=written{
+            drop(next);
+            let _=std::fs::remove_file(&tmp);
+            return Err(e);
+        }
+        // Never discard the original on replacement failure (e.g. a Windows
+        // filesystem refusing replacement of an open file). Try again next launch.
+        if std::fs::rename(&tmp,path).is_err(){
+            drop(next);
+            let _=std::fs::remove_file(&tmp);
+            return Ok(());
+        }
+        self.journal=Some(next);
+        #[cfg(unix)]
+        std::fs::File::open(path.parent().ok_or(std::io::ErrorKind::InvalidInput)?)?.sync_all()?;
+        Ok(())
+    }
+
     fn record(&mut self, receipt: Receipt) -> std::io::Result<()> {
         use std::io::Write;
         if self.poisoned { return Err(std::io::Error::other("operation journal requires restart and reconciliation")); }
@@ -91,7 +153,7 @@ impl Ledger{
                 return Err(e);
             }
         }
-        self.receipts.insert(receipt.operation_id.clone(), receipt);
+        self.remember(receipt);
         Ok(())
     }
     pub fn session(&self)->&str{&self.session}
@@ -101,8 +163,9 @@ impl Ledger{
         if let Some(r)=self.receipts.get(id){
             return if r.fingerprint==fingerprint {Reservation::Existing}else{Reservation::Conflict};
         }
-        if self.receipts.len()>=10_000{return Reservation::Full;}
+        if self.reserved_this_session>=10_000{return Reservation::Full;}
         if self.record(Receipt{operation_id:id.to_owned(),fingerprint:fingerprint.to_owned(),outcome:Outcome::Pending,result:None}).is_err() {return Reservation::StorageError;}
+        self.reserved_this_session+=1;
         Reservation::New
     }
     pub fn finish(&mut self,id:&str,outcome:Outcome,result:Option<Value>)->std::io::Result<()>{
@@ -187,6 +250,40 @@ mod tests{
         let ledger=Ledger::open(&path).unwrap();
         assert!(ledger.get("torn-operation").is_none());
         assert_eq!(std::fs::metadata(&path).unwrap().len(),0);
+    }
+    #[test]
+    fn old_identities_are_retained_even_when_result_cache_is_bounded(){
+        let mut l=Ledger::new();
+        for i in 0..140{
+            let id=format!("operation-{i:04}");
+            assert_eq!(l.reserve(&id,"fp"),Reservation::New);
+            l.finish(&id,Outcome::Complete,Some(json!(i))).unwrap();
+        }
+        let old=l.get("operation-0000").unwrap();
+        assert_eq!(old.outcome,Outcome::Complete);
+        assert!(old.result.is_none());
+        assert_eq!(l.reserve("operation-0000","fp"),Reservation::Existing);
+        assert_eq!(l.get("operation-0139").unwrap().result,Some(json!(139)));
+        assert_eq!(l.recent_results.len(),128);
+    }
+    #[test]
+    fn compaction_keeps_receipts_and_restart_resets_session_capacity(){
+        let dir=tempfile::tempdir().unwrap();
+        let path=dir.path().join("journal");
+        let mut l=Ledger::open(&path).unwrap();
+        assert_eq!(l.reserve("pending-op","a"),Reservation::New);
+        assert_eq!(l.reserve("complete-op","b"),Reservation::New);
+        l.finish("complete-op",Outcome::Complete,Some(json!(42))).unwrap();
+        l.reserved_this_session=10_000;
+        assert_eq!(l.reserve("new-operation","c"),Reservation::Full);
+        l.compact(&path).unwrap();
+        assert!(Ledger::open(&path).is_err());
+        drop(l);
+        let mut l=Ledger::open(&path).unwrap();
+        assert_eq!(l.get("pending-op").unwrap().outcome,Outcome::Unknown);
+        assert_eq!(l.get("complete-op").unwrap().result,Some(json!(42)));
+        assert_eq!(l.reserve("complete-op","b"),Reservation::Existing);
+        assert_eq!(l.reserve("new-operation","c"),Reservation::New);
     }
     #[test]fn revisions_are_session_bound(){
         let state=json!({"sequence":1});

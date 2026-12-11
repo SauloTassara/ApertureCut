@@ -524,10 +524,10 @@ index 84e1a41037b197334fb36b239acdd3a2ade7e01d..47b21217181488822b43af491259582d
  objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSProcessInfo", "NSString", "NSArray"] }
 diff --git a/apps/filmcraft/src/aperture_runtime.rs b/apps/filmcraft/src/aperture_runtime.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..aaeea6c3ed3a8de7d8339b4207a7338c29171032
+index 0000000000000000000000000000000000000000..8c2ee8453ba4a2ff7cee8a14d966ddb590fe26ab
 --- /dev/null
 +++ b/apps/filmcraft/src/aperture_runtime.rs
-@@ -0,0 +1,118 @@
+@@ -0,0 +1,119 @@
 +//! Private MCP runtime for the one open editor. Never starts a daemon.
 +use aperture_native::{Access, Policy, Gateway, GatewayConfig};
 +use aperture_native::gateway::{random_token,serve_ready};
@@ -564,6 +564,7 @@ index 0000000000000000000000000000000000000000..aaeea6c3ed3a8de7d8339b4207a7338c
 +}
 +pub fn configure_requested()->bool{
 +    if !is_bundle()||!std::env::args_os().any(|a|a=="--configure-mcp"){return false;}
++    let Ok(_lock)=lock_instance() else { if let Some(h)=helper(){let _=Command::new(h).arg("--busy").status();} return true; };
 +    if let Some(h)=helper(){let _=Command::new(h).arg("--configure").status();}
 +    true
 +}
@@ -713,7 +714,7 @@ index fda72bf82e5cab476b86a5cf2807311f9ff08f8c..d2b07074237a6a1dac44ecb4ac71dac4
          return Default::default();
      }
 diff --git a/crates/automation/src/bridge.rs b/crates/automation/src/bridge.rs
-index 58c439a47594f351fd82a570c5df6c14a8f55ac0..a7dc516916157c2bcd772a7e10348f9aab39043d 100644
+index 58c439a47594f351fd82a570c5df6c14a8f55ac0..fc830ec4bd61caab0b3c76b9513bd0d759b9b425 100644
 --- a/crates/automation/src/bridge.rs
 +++ b/crates/automation/src/bridge.rs
 @@ -57,6 +57,11 @@ impl BridgeClient {
@@ -728,7 +729,7 @@ index 58c439a47594f351fd82a570c5df6c14a8f55ac0..a7dc516916157c2bcd772a7e10348f9a
      fn with_auth(addr: String, auth: Auth) -> Result<Self, AutomationError> {
          let host = addr.rsplit_once(':').map(|(h, _)| h).unwrap_or(&addr);
          if !matches!(host, "127.0.0.1" | "localhost" | "[::1]" | "::1") {
-@@ -79,12 +84,12 @@ impl BridgeClient {
+@@ -79,20 +84,18 @@ impl BridgeClient {
              p.insert("wait".into(), json!(false));
          }
          let mut start = self.call("engine.execute", json!({"command": id, "params": params})).await?;
@@ -742,8 +743,17 @@ index 58c439a47594f351fd82a570c5df6c14a8f55ac0..a7dc516916157c2bcd772a7e10348f9a
 +                return Err(AutomationError::App(format!("export job {job} unavailable; outcome unknown")));
              };
              if j["finished"].as_bool() == Some(true) {
++                crate::long_job::terminal_report(&j).map_err(AutomationError::App)?;
                  break (j["result"].clone(), j.get("offlineMedia").cloned());
-@@ -145,7 +150,7 @@ impl BridgeClient {
+             }
+         };
+-        if let Some(e) = result.get("error").and_then(Value::as_str) {
+-            return Err(AutomationError::App(format!("export failed: {e}")));
+-        }
+         if let Some(o) = start.as_object_mut() {
+             o.insert("result".into(), result);
+             if let Some(off) = offline {
+@@ -145,7 +148,7 @@ impl BridgeClient {
                      drop(idle);
                      return reply_result(&v);
                  }
@@ -752,7 +762,7 @@ index 58c439a47594f351fd82a570c5df6c14a8f55ac0..a7dc516916157c2bcd772a7e10348f9a
                  Err(e) => return Err(e),
              }
          }
-@@ -321,6 +326,7 @@ pub(crate) mod tests {
+@@ -321,10 +324,11 @@ pub(crate) mod tests {
                  log.lock().await.push(req.clone());
                  let reply = match req["params"]["command"].as_str() {
                      Some("file.exportMedia") => json!({"job": 7, "path": "/tmp/out.mov"}),
@@ -760,7 +770,12 @@ index 58c439a47594f351fd82a570c5df6c14a8f55ac0..a7dc516916157c2bcd772a7e10348f9a
                      Some("jobs.list") => {
                          polls += 1;
                          let finished = polls >= 3;
-@@ -339,6 +345,30 @@ pub(crate) mod tests {
+-                        let mut j = json!({"id": 7, "finished": finished, "result": if finished { result.clone() } else { Value::Null }});
++                        let mut j = json!({"id": 7, "finished": finished, "succeeded": finished && result.get("error").is_none(), "result": if finished { result.clone() } else { Value::Null }});
+                         if let Some(o) = offline.clone().filter(|_| finished) {
+                             j["offlineMedia"] = o;
+                         }
+@@ -339,6 +343,30 @@ pub(crate) mod tests {
          (addr, seen)
      }
  
@@ -791,11 +806,50 @@ index 58c439a47594f351fd82a570c5df6c14a8f55ac0..a7dc516916157c2bcd772a7e10348f9a
      /// A refused connection names the launch command and the token requirement (#3436): the
      /// reporter spent two ports and a debug-level console capture on a bare "connection refused".
      #[tokio::test]
+@@ -358,10 +386,10 @@ pub(crate) mod tests {
+     /// gets the finished result.
+     #[tokio::test]
+     async fn a_blocking_export_is_polled_as_a_job() {
+-        let (addr, seen) = fake_app(json!({"frames": 642})).await;
++        let (addr, seen) = fake_app(json!({"frames": 642,"path":"/tmp/out.mov"})).await;
+         let b = BridgeClient::new(addr).unwrap();
+         let r = b.execute("file.exportMedia", json!({"path": "/tmp/out.mov", "wait": true})).await.unwrap();
+-        assert_eq!(r, json!({"job": 7, "path": "/tmp/out.mov", "result": {"frames": 642}}));
++        assert_eq!(r, json!({"job": 7, "path": "/tmp/out.mov", "result": {"frames": 642,"path":"/tmp/out.mov"}}));
+         let seen = seen.lock().await;
+         assert_eq!(seen[0]["params"]["params"]["wait"], json!(false));
+         assert!(seen.iter().all(|q| q["params"]["params"]["wait"] != json!(true)));
+@@ -373,7 +401,7 @@ pub(crate) mod tests {
+     #[tokio::test]
+     async fn a_polled_export_reports_its_offline_media() {
+         let off = json!([{"item": 8, "status": "missing"}]);
+-        let (addr, _) = fake_app_with(json!({"frames": 3}), Some(off.clone())).await;
++        let (addr, _) = fake_app_with(json!({"frames": 3,"path":"/tmp/out.mov"}), Some(off.clone())).await;
+         let b = BridgeClient::new(addr).unwrap();
+         let r = b.execute("file.exportMedia", json!({"path": "/tmp/out.mov", "wait": true})).await.unwrap();
+         assert_eq!(r["offlineMedia"], off, "{r}");
+@@ -387,6 +415,16 @@ pub(crate) mod tests {
+         assert!(e.to_string().contains("export failed: encode: disk full"), "{e}");
+     }
+ 
++    #[tokio::test]
++    async fn terminal_export_without_output_report_is_an_error() {
++        for result in [json!({}), json!({"frames":10}), json!({"path":""})] {
++            let (addr, _) = fake_app(result).await;
++            let b = BridgeClient::new(addr).unwrap();
++            let e = b.execute("file.exportMedia", json!({"path":"out.mov","wait":true})).await.unwrap_err();
++            assert!(e.to_string().contains("outcome unknown"), "{e}");
++        }
++    }
++
+     /// A stand-in for the app that serves any number of connections and answers each request on
+     /// its own, as the app does: `slow` after `slow_reply` (never when `None`), anything else at
+     /// once with its command id. The ids of the requests it receives are sent to the returned channel.
 diff --git a/crates/automation/src/long_job.rs b/crates/automation/src/long_job.rs
-index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..08f84d5c2e085dd7966ebb4d0c13dbf64678bbe6 100644
+index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..7602b063ee7c964301a1d8f258c14ba88ea23274 100644
 --- a/crates/automation/src/long_job.rs
 +++ b/crates/automation/src/long_job.rs
-@@ -1,12 +1,10 @@
+@@ -1,19 +1,37 @@
  //! Long exports over MCP (docs/agents.md § Long exports): `file.exportMedia` with `wait: true`
  //! runs as a background engine job; the server reports its progress as MCP
  //! `notifications/progress` (when the request carried a `progressToken`) and stops it on
@@ -810,19 +864,69 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..08f84d5c2e085dd7966ebb4d0c13dbf6
  
  use rmcp::RoleServer;
  use rmcp::model::{CallToolResult, ContentBlock as Content, ProgressNotificationParam, ProgressToken};
-@@ -52,7 +50,6 @@ impl FilmcraftMcp {
+ use rmcp::service::{Peer, RequestContext};
+ use serde_json::{Value, json};
+ 
+-use crate::server::FilmcraftMcp;
++use crate::server::{FilmcraftMcp, On};
++
++/// A started job must not be abandoned merely because its request future is dropped.
++/// This is best effort; a lost start reply with no job ID still requires reconciliation.
++struct CancelOnDrop {
++    mcp: FilmcraftMcp,
++    on: On,
++    job: u64,
++    armed: bool,
++}
++impl Drop for CancelOnDrop {
++    fn drop(&mut self) {
++        if self.armed && let Ok(rt) = tokio::runtime::Handle::try_current() {
++            let (mcp, on, job) = (self.mcp.clone(), self.on.clone(), self.job);
++            rt.spawn(async move {
++                let _ = tokio::time::timeout(Duration::from_secs(65),
++                    mcp.run_on(&on, "jobs.cancel", json!({"job":job}))).await;
++            });
++        }
++    }
++}
+ 
+ /// Engine commands that block until a render is written when called with `wait: true`.
+ pub const LONG_COMMANDS: &[&str] = &["file.exportMedia"];
+@@ -51,8 +69,11 @@ impl Reporter {
+ impl FilmcraftMcp {
      /// Run `id` (a [`LONG_COMMANDS`] entry, `wait: true`) as a job, reporting progress and
      /// honouring cancellation.
-     pub(crate) async fn run_long(&self, id: &str, mut params: Value, context: &RequestContext<RoleServer>) -> CallToolResult {
+-    pub(crate) async fn run_long(&self, id: &str, mut params: Value, context: &RequestContext<RoleServer>) -> CallToolResult {
 -        let started = SystemTime::now();
++    pub(crate) async fn run_long(&self, id: &str, params: Value, context: &RequestContext<RoleServer>) -> CallToolResult {
++        self.run_long_guarded(id, params, context, None).await
++    }
++
++    pub(crate) async fn run_long_guarded(&self, id: &str, mut params: Value, context: &RequestContext<RoleServer>, guard: Option<Value>) -> CallToolResult {
          if let Some(p) = params.as_object_mut() {
              p.insert("wait".into(), json!(false));
          }
-@@ -68,20 +65,18 @@ impl FilmcraftMcp {
+@@ -61,27 +82,34 @@ impl FilmcraftMcp {
+             Ok(on) => on,
+             Err(e) => return CallToolResult::error(vec![Content::text(e.to_string())]),
+         };
+-        let start = match self.run_on(&on, id, params).await {
++        if context.ct.is_cancelled() { return CallToolResult::error(vec![Content::text("cancelled before dispatch")]); }
++        let started = if let Some(expected) = guard {
++            match &on {
++                On::App(b) => b.call("engine.apertureExecute", json!({"expected":expected,"command":id,"params":params})).await,
++                _ => Err(crate::AutomationError::App("guarded execution requires the open editor".into())),
++            }
++        } else { self.run_on(&on, id, params).await };
++        let start = match started {
+             Ok(v) => v,
+             Err(e) => return CallToolResult::error(vec![Content::text(e.to_string())]),
+         };
          let Some(job) = start.get("job").and_then(Value::as_u64) else {
              return CallToolResult::error(vec![Content::text(format!("{id} started no job: {start}"))]);
          };
 -        let out = partial_output(&start);
++        let mut cancel = CancelOnDrop { mcp:self.clone(), on:on.clone(), job, armed:true };
          let mut rep = Reporter { peer: context.peer.clone(), token: context.meta.get_progress_token(), last: 0.0 };
          loop {
 -            let state = self.job_state(&on, job).await;
@@ -842,6 +946,7 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..08f84d5c2e085dd7966ebb4d0c13dbf6
 +            let (done, total) = (state["done"].as_f64().unwrap_or(0.0), state["total"].as_f64().unwrap_or(0.0));
 +            rep.report(done, total, state["status"].as_str().unwrap_or_default()).await;
 +            if state["finished"].as_bool() == Some(true) {
++                cancel.armed = false;
 +                let offline = state.get("offlineMedia").cloned();
 +                let result = state["result"].clone();
 +                if let Err(e) = terminal_report(&state) {
@@ -849,7 +954,7 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..08f84d5c2e085dd7966ebb4d0c13dbf6
                  }
                  let mut out = start;
                  if let Some(o) = out.as_object_mut() {
-@@ -97,16 +92,21 @@ impl FilmcraftMcp {
+@@ -97,16 +125,22 @@ impl FilmcraftMcp {
                  _ = tokio::time::sleep(POLL) => {}
              }
          }
@@ -864,6 +969,7 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..08f84d5c2e085dd7966ebb4d0c13dbf6
 -                break;
 +            if let Some(state) = self.job_state(&on, job).await
 +                && state["finished"].as_bool() == Some(true) {
++                cancel.armed = false;
 +                if state["result"]["error"].as_str() == Some("cancelled") {
 +                    return CallToolResult::error(vec![Content::text("cancelled; partial outputs preserved")]);
 +                }
@@ -877,7 +983,7 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..08f84d5c2e085dd7966ebb4d0c13dbf6
      }
  
      /// The job's `jobs.list` entry.
-@@ -116,242 +116,33 @@ impl FilmcraftMcp {
+@@ -116,242 +150,33 @@ impl FilmcraftMcp {
      }
  }
  
@@ -947,7 +1053,7 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..08f84d5c2e085dd7966ebb4d0c13dbf6
 -    if name == file {
 -        return out.stills.is_none() && !is_sequence_extension(ext);
 +/// A terminal success must carry the engine's actual export report.
-+fn terminal_report(state: &Value) -> Result<(), String> {
++pub(crate) fn terminal_report(state: &Value) -> Result<(), String> {
 +    let result = &state["result"];
 +    if let Some(e) = result.get("error").and_then(Value::as_str) {
 +        return Err(format!("export failed: {e}"));
@@ -983,7 +1089,7 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..08f84d5c2e085dd7966ebb4d0c13dbf6
 -        Output { path: dir.join(name).to_string_lossy().to_string(), stills }
 -    }
 -
-     #[test]
+-    #[test]
 -    fn only_the_exports_own_files_are_removed() {
 -        let dir = std::env::temp_dir().join(format!("fc-remove-partial-{}", std::process::id()));
 -        let _ = std::fs::remove_dir_all(&dir);
@@ -1007,7 +1113,7 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..08f84d5c2e085dd7966ebb4d0c13dbf6
 -        let _ = std::fs::remove_dir_all(&dir);
 -    }
 -
--    #[test]
+     #[test]
 -    fn numbered_files_beside_a_movie_are_kept() {
 -        let dir = std::env::temp_dir().join(format!("fc-remove-partial-movie-{}", std::process::id()));
 -        let _ = std::fs::remove_dir_all(&dir);
@@ -1137,7 +1243,7 @@ index ce1eceed7ef46d777f8a71d4ef3f2974ca01a4bf..08f84d5c2e085dd7966ebb4d0c13dbf6
      }
  }
 diff --git a/crates/automation/src/server.rs b/crates/automation/src/server.rs
-index 81d6fafee065bcd5380fa2efd81ee7abaed925c7..fbaf96278cc7183e7de7c9e9ba7b0f0486b49d41 100644
+index 81d6fafee065bcd5380fa2efd81ee7abaed925c7..8be1762b26e15dfdcabd03c391b9748c644f8b0d 100644
 --- a/crates/automation/src/server.rs
 +++ b/crates/automation/src/server.rs
 @@ -47,9 +47,6 @@ fn join_error(e: tokio::task::JoinError) -> AutomationError {
@@ -1231,10 +1337,96 @@ index 81d6fafee065bcd5380fa2efd81ee7abaed925c7..fbaf96278cc7183e7de7c9e9ba7b0f04
              return Ok(fail(e));
          }
          let bytes = match tokio::fs::read(&path).await {
+@@ -701,6 +683,61 @@ impl ServerHandler for FilmcraftMcp {
+         request: rmcp::model::CallToolRequestParams,
+         context: rmcp::service::RequestContext<rmcp::RoleServer>,
+     ) -> Result<rmcp::model::CallToolResponse, McpError> {
++        // Internal tools are intentionally absent from discovery. The external
++        // ApertureCut gateway validates the original arguments and hides them.
++        if request.name == "aperture_internal_snapshot" {
++            let reply = match self.app().await {
++                Ok(b) => wrap(b.call("engine.apertureSnapshot",json!({})).await)?,
++                Err(e) => fail(e),
++            };
++            return Ok(reply.into());
++        }
++        if request.name == "aperture_internal_execute" {
++            let a = Value::Object(request.arguments.unwrap_or_default());
++            let Some(expected) = a.get("expected").filter(|v| v.is_object()).cloned() else {
++                return Ok(fail("missing atomic editor revision").into());
++            };
++            let tool = a["tool"].as_str().unwrap_or_default();
++            let args = a.get("arguments").cloned().unwrap_or(json!({}));
++            if context.ct.is_cancelled() { return Ok(fail("cancelled before dispatch").into()); }
++            let call = match tool {
++                "command_run" => {
++                    let p: RunParams = match serde_json::from_value(args) {
++                        Ok(p) => p, Err(e) => return Ok(fail(e).into()),
++                    };
++                    let params = p.params.unwrap_or(json!({}));
++                    if !params.is_object() { return Ok(fail("invalid command params").into()); }
++                    if crate::long_job::is_long(&p.id,&params) {
++                        return Ok(self.run_long_guarded(&p.id,params,&context,Some(expected)).await.into());
++                    }
++                    json!({"expected":expected,"command":p.id,"params":params})
++                }
++                "command_batch" => {
++                    let p: BatchParams = match serde_json::from_value(args.clone()) {
++                        Ok(p) => p, Err(e) => return Ok(fail(e).into()),
++                    };
++                    if p.steps.is_empty() || p.steps.len()>50 || p.steps.iter().any(|st|st.id=="file.exportMedia") {
++                        return Ok(fail("invalid batch; run exports separately").into());
++                    }
++                    json!({"expected":expected,"steps":args["steps"],"stopOnError":p.stop_on_error.unwrap_or(true)})
++                }
++                "media_import" => {
++                    let explicit = args["apertureExplicitFilesOnly"] == true;
++                    let p: MediaImportParams = match serde_json::from_value(args) {
++                        Ok(p) => p, Err(e) => return Ok(fail(e).into()),
++                    };
++                    let mut params=media_import_params(p);
++                    if explicit { params["apertureExplicitFilesOnly"]=json!(true); }
++                    json!({"expected":expected,"command":"file.import","params":params})
++                }
++                _ => return Ok(fail("unsupported atomic tool").into()),
++            };
++            let reply = match self.app().await {
++                Ok(b) => wrap(b.call("engine.apertureExecute",call).await)?,
++                Err(e) => fail(e),
++            };
++            return Ok(reply.into());
++        }
+         if let Some(m) = self.unknown_arg(&request.name, request.arguments.as_ref()) {
+             return Err(McpError::invalid_params(m, None));
+         }
 diff --git a/crates/automation/src/server/tests.rs b/crates/automation/src/server/tests.rs
-index 7f34a4024b29baac10c1f3512426e0204899edc3..fd771cc81e64fe362ad806a30b3375e02473bba4 100644
+index 7f34a4024b29baac10c1f3512426e0204899edc3..e6e0aa73af4008c9f7ca6edb035a91795e1c1719 100644
 --- a/crates/automation/src/server/tests.rs
 +++ b/crates/automation/src/server/tests.rs
+@@ -267,7 +267,8 @@ async fn export_progress_and_cancel() {
+         pong = false;
+     }
+     assert!(notes >= 2 && pong, "{notes} notifications, ping answered during the export: {pong}");
+-    // cancel after the first notification: no response, no partial file
++    // Cancel after progress; the worker stops and unrelated outputs are preserved.
++    std::fs::write(dir.join("b.srt"), b"unrelated caption").unwrap();
+     c.send(&export(4, "b.mp4", Some(json!(7)), 20.0)).await;
+     loop {
+         let m = c.next().await;
+@@ -299,10 +300,9 @@ async fn export_progress_and_cancel() {
+         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+     };
+     assert_eq!(last["result"]["error"], "cancelled", "{last}");
+-    while dir.join("b.mp4").exists() {
+-        assert!(t0.elapsed().as_secs() < 30, "partial file still there");
+-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+-    }
++    assert_eq!(last["succeeded"], false);
++    assert_eq!(std::fs::read(dir.join("b.srt")).unwrap(), b"unrelated caption");
++    // The encoder may leave a partial output. Never delete it by name.
+     // and still no response for the cancelled request
+     c.send(r#"{"jsonrpc":"2.0","id":5,"method":"ping"}"#).await;
+     loop {
 @@ -430,10 +430,8 @@ async fn parallel_bridge_render_frames_each_return_their_own_frame() {
                              playhead.store(t, std::sync::atomic::Ordering::SeqCst);
                              Value::Null
@@ -1248,6 +1440,22 @@ index 7f34a4024b29baac10c1f3512426e0204899edc3..fd771cc81e64fe362ad806a30b3375e0
                              let img = image::RgbaImage::from_pixel(1, 1, image::Rgba([shade, 0, 0, 255]));
                              img.save(req["params"]["path"].as_str().unwrap()).unwrap();
                              Value::Null
+diff --git a/crates/engine/src/commands.rs b/crates/engine/src/commands.rs
+index db30fcfd2df61dc8aede7cf84bb6ed1f6368f9ad..805290fa53abaac79fceb44745a537bd60f53785 100644
+--- a/crates/engine/src/commands.rs
++++ b/crates/engine/src/commands.rs
+@@ -1179,8 +1179,9 @@ fn import_paths(
+     let mut preset_names = Vec::new();
+     // Image Sequence: each path is the first frame of a numbered still sequence. With
+     // Settings ▸ Media ▸ Import image sequences on, a single numbered still is detected.
+-    let as_sequence = p.get("imageSequence").and_then(Value::as_bool).unwrap_or(false);
+-    let detect = !as_sequence && s.prefs.media.import_image_sequences && paths.len() == 1;
++    let explicit_only = p.get("apertureExplicitFilesOnly").and_then(Value::as_bool).unwrap_or(false);
++    let as_sequence = !explicit_only && p.get("imageSequence").and_then(Value::as_bool).unwrap_or(false);
++    let detect = !explicit_only && !as_sequence && s.prefs.media.import_image_sequences && paths.len() == 1;
+     for path in paths {
+         // A project file merges natively, even when the Media Browser asks for image sequences.
+         if crate::project_import::is_project_file(&path) {
 diff --git a/crates/engine/src/export_tests.rs b/crates/engine/src/export_tests.rs
 index ffa5c82d57d9f77f0085884828faa4407132112b..2bf1a0dbc4bb1bde385bbc3c69e6e36d56205e76 100644
 --- a/crates/engine/src/export_tests.rs
@@ -1297,10 +1505,10 @@ index ffa5c82d57d9f77f0085884828faa4407132112b..2bf1a0dbc4bb1bde385bbc3c69e6e36d
 +    assert!(s.execute("file.exportMedia",cmd(dotted.to_string_lossy().into_owned(),"wav")).is_err());
 +}
 diff --git a/crates/engine/src/export_tools.rs b/crates/engine/src/export_tools.rs
-index 173a507a8377fdad6647abc4879129f7b6fb12ff..f7db7f8b11fbb8c165ab301d0683e403c7e05105 100644
+index 173a507a8377fdad6647abc4879129f7b6fb12ff..6a0f7041e7b07504aa5e4d50efb2a66b955d6d44 100644
 --- a/crates/engine/src/export_tools.rs
 +++ b/crates/engine/src/export_tools.rs
-@@ -534,9 +534,18 @@ fn write_sidecar(s: &Session, project: &Project, seq: ItemId, settings: &ExportS
+@@ -534,12 +534,53 @@ fn write_sidecar(s: &Session, project: &Project, seq: ItemId, settings: &ExportS
      );
      let warnings = filmcraft_captions::charset_warnings(&doc, format, opts);
      let bytes = filmcraft_captions::write(&doc, format, opts);
@@ -1322,7 +1530,50 @@ index 173a507a8377fdad6647abc4879129f7b6fb12ff..f7db7f8b11fbb8c165ab301d0683e403
      Ok(Some(json!({"path": path, "format": format.name(), "captions": doc.cues.len(), "warnings": warnings})))
  }
  
-@@ -669,6 +678,18 @@ pub fn export_media(s: &mut Session, p: &Value) -> Result<Value> {
++/// Reject known multi-file collisions before writing anything. Exclusive
++/// creation at each writer remains necessary for races after this preflight.
++fn guarded_output_preflight(project: &Project, seq: ItemId, settings: &ExportSettings) -> Result<()> {
++    let check = |path: &str| -> Result<()> {
++        match std::fs::symlink_metadata(path) {
++            Ok(_) => Err(EngineError::Other(format!("guarded export output already exists: {path}"))),
++            Err(e) if e.kind()==std::io::ErrorKind::NotFound => Ok(()),
++            Err(e) => Err(EngineError::Other(format!("cannot inspect export output: {e}"))),
++        }
++    };
++    let q=project.sequence(seq).ok_or(EngineError::NoSequence)?;
++    if settings.is_image_sequence() {
++        let count=sequence_count(project,seq,settings).ok_or_else(||bad("export","invalid frame count"))?;
++        for i in 0..count {
++            check(&filmcraft_export::image_sequence_path(&settings.path,i,count))?;
++        }
++    } else {
++        check(&settings.path)?;
++        if settings.format==Format::MxfOpAtom && settings.has_audio() {
++            let r=settings.resolve(q.settings.width,q.settings.height,q.settings.frame_rate,q.settings.sample_rate);
++            for path in filmcraft_export::opatom_audio_paths(&settings.path,r.channels as usize) { check(&path)?; }
++        }
++    }
++    if !q.caption_tracks.is_empty() && let Some(kind)=settings.caption_sidecar.as_deref() {
++        let format=filmcraft_captions::Format::from_name(kind).ok_or_else(||bad("export","invalid sidecar format"))?;
++        let path=Path::new(&settings.path).with_extension(format.extension()).to_string_lossy().into_owned();
++        if path==settings.path { return Err(bad("export","sidecar conflicts with primary output")); }
++        check(&path)?;
++    }
++    Ok(())
++}
++
+ /// Run an export of `seq` in `project` as a background job (or now, with `wait`); returns the job id
+ /// and the caption sidecar it wrote first, as [`write_sidecar`] reports it.
+ pub fn spawn_export(
+@@ -562,6 +603,7 @@ pub fn spawn_export(
+     if let Some(dir) = Path::new(&settings.path).parent().filter(|d| !d.as_os_str().is_empty() && !s.services.export_in_memory()) {
+         let _ = std::fs::create_dir_all(dir);
+     }
++    if settings.no_overwrite { guarded_output_preflight(&project,seq,&settings)?; }
+     let sidecar = write_sidecar(s, &project, seq, &settings)?;
+     let id = s.next_job_id();
+     let job = crate::Job::new(id, label, kind);
+@@ -669,6 +711,18 @@ pub fn export_media(s: &mut Session, p: &Value) -> Result<Value> {
      let (range, warnings) = range_with_warnings(s, &project, seq, p.get("range"), p, cmd)?;
      settings.range = range;
      settings.path = output_path(s, p, seq, &settings, None);
@@ -1341,7 +1592,7 @@ index 173a507a8377fdad6647abc4879129f7b6fb12ff..f7db7f8b11fbb8c165ab301d0683e403
      let wait = bool_p(p, "wait").unwrap_or(false);
      let path = settings.path.clone();
      let files = sequence_files(&project, seq, &settings);
-@@ -687,11 +708,16 @@ pub fn export_media(s: &mut Session, p: &Value) -> Result<Value> {
+@@ -687,11 +741,16 @@ pub fn export_media(s: &mut Session, p: &Value) -> Result<Value> {
          out["poll"] = json!("jobs.list");
          out["cancel"] = json!("jobs.cancel");
      }
@@ -1359,8 +1610,32 @@ index 173a507a8377fdad6647abc4879129f7b6fb12ff..f7db7f8b11fbb8c165ab301d0683e403
          out["result"] = v["result"].clone();
          out["offlineMedia"] = offline_media_json(s, id);
      }
+diff --git a/crates/engine/src/image_sequence_tests.rs b/crates/engine/src/image_sequence_tests.rs
+index 903d13641eae4e0f64760b197f0eaa003a6d0c96..4bb044d4e7370135ab569fa8163082d981e8e03b 100644
+--- a/crates/engine/src/image_sequence_tests.rs
++++ b/crates/engine/src/image_sequence_tests.rs
+@@ -22,6 +22,19 @@ fn import_accepts_uppercase_extensions() {
+     assert!(s.project.items.values().any(|it| it.name == "TONE.WAV"));
+ }
+ 
++#[test]
++fn aperture_explicit_import_never_expands_a_numbered_sequence() {
++    let dir = tmp_dir("aperture-explicit-import");
++    let paths = write_frames(&dir,"shot",&[1,2,3],"png");
++    let mut s = demo();
++    s.prefs.media.import_image_sequences = true;
++    let r = s.execute("file.import",json!({"paths":[paths[0]],"apertureExplicitFilesOnly":true})).unwrap();
++    assert_eq!(r["items"].as_array().unwrap().len(),1);
++    let item=s.project.item(item_of(&r)).unwrap().as_media().unwrap();
++    assert_ne!(item.info.kind,MediaKind::ImageSequence);
++    assert!(r["imageSequences"].as_array().is_none_or(|a|a.is_empty()));
++}
++
+ #[test]
+ fn import_replace_starts_from_an_empty_project() {
+     let dir = tmp_dir("import-replace");
 diff --git a/crates/engine/src/lib.rs b/crates/engine/src/lib.rs
-index e2b6107d2e0cf724756aa47ea23c495933fcf488..dfbcfd88041d14bac3325d7a3369393ed122ffb7 100644
+index e2b6107d2e0cf724756aa47ea23c495933fcf488..60c8703062791f7398a3052facbc29da56c4bcd2 100644
 --- a/crates/engine/src/lib.rs
 +++ b/crates/engine/src/lib.rs
 @@ -746,6 +746,7 @@ impl Job {
@@ -1371,6 +1646,30 @@ index e2b6107d2e0cf724756aa47ea23c495933fcf488..dfbcfd88041d14bac3325d7a3369393e
              "result": match res { Some(Ok(r)) => serde_json::to_value(r).unwrap_or_default(), Some(Err(e)) => serde_json::json!({"error": e}), None => Value::Null },
          })
      }
+@@ -998,6 +999,23 @@ impl Session {
+         self.revision != self.saved_revision
+     }
+ 
++    /// A snapshot of the state that controls commands. The GUI checks it again
++    /// in the very same control request that executes an edit. Epoch/revision
++    /// prevent a project-edit/undo ABA; selection and playheads can change
++    /// without bumping the project revision.
++    pub fn aperture_guard(&self) -> Result<Value> {
++        let state = serde_json::to_value(&self.state).map_err(|e| EngineError::Other(e.to_string()))?;
++        let clipboard = serde_json::to_value(&self.state.clipboard).map_err(|e| EngineError::Other(e.to_string()))?;
++        Ok(serde_json::json!({"epoch":self.document_epoch,"revision":self.revision,"state":state,"clipboard":clipboard,"clipboardMarkers":self.state.clipboard_markers,"clipboardTransitions":self.state.clipboard_transitions,"captionClipboard":self.state.caption_clipboard}))
++    }
++
++    pub fn aperture_check_guard(&self, expected: &Value) -> Result<()> {
++        if self.aperture_guard()? != *expected {
++            return Err(EngineError::Other("stale editor revision; inspect again before editing".into()));
++        }
++        Ok(())
++    }
++
+     /// Run a command by id.
+     pub fn execute(&mut self, id: &str, params: Value) -> Result<Value> {
+         let spec = commands::find(id).ok_or_else(|| EngineError::UnknownCommand(id.to_string()))?;
 diff --git a/crates/export/src/format.rs b/crates/export/src/format.rs
 index 2e43d0934944201c3b3dd0efc294a88894e4b382..a956600797b2d9abb5941aab117c2bb1ad443d4e 100644
 --- a/crates/export/src/format.rs
@@ -1539,10 +1838,67 @@ index 56510237e90d041205ca9c9fa1ab57f077993770..dc245c7b27ffbe077eb5d55f1d851a55
 +    }
 +}
 diff --git a/crates/ui-egui/src/control.rs b/crates/ui-egui/src/control.rs
-index 61984ca09718931f216799b42b0bdfb0beaf7b8f..4faa5dd9b7f5c89bebbc7df8ac6f292f46881a59 100644
+index 61984ca09718931f216799b42b0bdfb0beaf7b8f..81ea05601b6c9ff943124f8d799b91da42bc3634 100644
 --- a/crates/ui-egui/src/control.rs
 +++ b/crates/ui-egui/src/control.rs
-@@ -655,6 +655,20 @@ pub fn handle(app: &mut FilmcraftApp, ctx: &egui::Context, req: &ControlRequest)
+@@ -645,6 +645,56 @@ pub fn handle(app: &mut FilmcraftApp, ctx: &egui::Context, req: &ControlRequest)
+     let p = &req.params;
+     let s = |k: &str| p.get(k).and_then(Value::as_str);
+     match req.method.as_str() {
++        // Private ApertureCut protocol. Both checks and all synchronous commands
++        // run within one UI-thread request: no intervening manual UI event.
++        "engine.apertureSnapshot" => {
++            let r = (|| -> Result<Value, String> {
++                let project = app.session.execute("project.inspect",json!({})).map_err(|e|e.to_string())?;
++                let sequence = match project["activeSequence"].as_u64() {
++                    Some(id) => app.session.execute("sequence.inspect",json!({"item":id})).map_err(|e|e.to_string())?,
++                    None => Value::Null,
++                };
++                let guard = app.session.aperture_guard().map_err(|e|e.to_string())?;
++                Ok(json!({"project":project,"sequence":sequence,"apertureGuard":guard}))
++            })();
++            Reply::from_result(r)
++        }
++        "engine.apertureExecute" => {
++            let Some(expected) = p.get("expected") else { return err("missing editor revision") };
++            if let Err(e) = app.session.aperture_check_guard(expected) { return err(&e.to_string()); }
++            let run = |app: &mut FilmcraftApp, id: &str, params: Value| {
++                app.engine_call = true;
++                let result = crate::menus::invoke_command(app,ctx,id,params);
++                app.engine_call = false;
++                result
++            };
++            if let Some(steps) = p.get("steps").and_then(Value::as_array) {
++                if steps.is_empty() || steps.len() > 50 || steps.iter().any(|st| {
++                    st["id"].as_str().is_none_or(|id| id == "file.exportMedia")
++                        || st.get("params").is_some_and(|v| !v.is_null() && !v.is_object())
++                }) { return err("invalid batch; run exports separately"); }
++                let (mut completed,mut failed,mut results)=(0u32,0u32,Vec::new());
++                for st in steps {
++                    let id = st["id"].as_str().unwrap_or_default();
++                    let params = st.get("params").filter(|v|v.is_object()).cloned().unwrap_or(json!({}));
++                    match run(app,id,params) {
++                        Ok(v) => { completed+=1; results.push(json!({"ok":true,"result":v})); }
++                        Err(e) => {
++                            failed+=1; results.push(json!({"ok":false,"error":e}));
++                            if p["stopOnError"].as_bool().unwrap_or(true) { break; }
++                        }
++                    }
++                }
++                let out=json!({"completed":completed,"failed":failed,"results":results});
++                return if failed==0 { ok(out) } else { err(&out.to_string()) };
++            }
++            let Some(id) = s("command") else { return err("missing command") };
++            let params = p.get("params").filter(|v|v.is_object()).cloned().unwrap_or(json!({}));
++            if id == "file.exportMedia" && params["wait"] != false {
++                return err("guarded export must be started as a background job");
++            }
++            Reply::from_result(run(app,id,params))
++        }
+         "engine.execute" | "ui.menu.invoke" => {
+             let Some(id) = s("command").or(s("id")) else { return err("missing `command`") };
+             let params = p.get("params").cloned().unwrap_or(json!({}));
+@@ -655,6 +705,20 @@ pub fn handle(app: &mut FilmcraftApp, ctx: &egui::Context, req: &ControlRequest)
              app.engine_call = false;
              Reply::from_result(r)
          }
@@ -1576,3 +1932,28 @@ index d139b73ed9a35e5ee579c5070a8a6b8264ee5878..9e2d2f94cc1bce0c7aa30d7d9feda41a
          LaunchIdentity::NightlyV1 => "FilmCraft Nightly",
      }
  }
+diff --git a/crates/ui-egui/src/panels/settings.rs b/crates/ui-egui/src/panels/settings.rs
+index 073187ba53ce1697f14dfbba187bb0575877dd9d..ca8ed5656def62aa926e4a2d20f54a3cc1f29719 100644
+--- a/crates/ui-egui/src/panels/settings.rs
++++ b/crates/ui-egui/src/panels/settings.rs
+@@ -1123,6 +1123,20 @@ mod tests {
+         FilmcraftApp::new(filmcraft_engine::Session::default(), &egui::Context::default())
+     }
+ 
++    #[test]
++    fn aperture_atomic_guard_rejects_an_intervening_edit() {
++        let mut app=app();
++        let ctx=egui::Context::default();
++        let expected=app.session.aperture_guard().unwrap();
++        app.session.execute("file.newBin",json!({"name":"manual"})).unwrap();
++        let before=app.session.revision;
++        let (req,_reply)=crate::control::ControlRequest::new("engine.apertureExecute",
++            json!({"expected":expected,"command":"file.newBin","params":{"name":"agent"}}));
++        let craft::automation::Reply::Done(reply)=crate::control::handle(&mut app,&ctx,&req) else{panic!("no reply")};
++        assert_eq!(reply["ok"],false,"{reply}");
++        assert_eq!(app.session.revision,before);
++    }
++
+     /// An agent can't let itself in: a request over the agent link or `--control` (both run through
+     /// `control::handle`) that sets Let AI agents use this window or the Control Port, by command or in
+     /// the open dialog, is refused, and nothing changes.

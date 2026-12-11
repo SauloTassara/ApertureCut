@@ -46,12 +46,18 @@ jobs:
       - name: Compile, test and package native editor
         shell: bash
         run: bash scripts/build-macos.sh
-      - name: FilmCraft automation regression tests
+      - name: FilmCraft regression tests
         shell: bash
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/build/cargo-editor
           MACOSX_DEPLOYMENT_TARGET: "27.0"
-        run: cargo test --locked --release --manifest-path upstreams/filmcraft/Cargo.toml --target aarch64-apple-darwin -p filmcraft-automation --lib
+        run: |
+          set -euo pipefail
+          cargo test --locked --release --manifest-path upstreams/filmcraft/Cargo.toml --target aarch64-apple-darwin -p filmcraft-automation --lib
+          cargo test --locked --release --manifest-path upstreams/filmcraft/Cargo.toml --target aarch64-apple-darwin -p filmcraft-export --lib exclusive_output_tests
+          cargo test --locked --release --manifest-path upstreams/filmcraft/Cargo.toml --target aarch64-apple-darwin -p filmcraft-engine --lib aperture_guarded_exports_preserve_existing_actual_outputs
+          cargo test --locked --release --manifest-path upstreams/filmcraft/Cargo.toml --target aarch64-apple-darwin -p filmcraft-engine --lib aperture_explicit_import
+          cargo test --locked --release --manifest-path upstreams/filmcraft/Cargo.toml --target aarch64-apple-darwin -p filmcraft-ui-egui --lib aperture_atomic_guard
       - name: Artifact checksum
         run: cd dist && shasum -a 256 ApertureCut-arm64.app.zip > SHA256SUMS.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

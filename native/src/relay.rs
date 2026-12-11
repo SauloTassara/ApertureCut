@@ -35,10 +35,31 @@ impl ServerHandler for Relay{
         let reply=lock.as_ref().ok_or_else(||ErrorData::internal_error("no local connection",None))?.list_tools(p).await;
         match reply{Ok(r)=>Ok(r),Err(_)=>{*lock=None;Err(ErrorData::internal_error("local gateway disconnected; open the editor and retry discovery",None))}}
     }
-    async fn call_tool(&self,p:CallToolRequestParams,_:RequestContext<RoleServer>)->Result<CallToolResponse,ErrorData>{
+    async fn call_tool(&self,p:CallToolRequestParams,ctx:RequestContext<RoleServer>)->Result<CallToolResponse,ErrorData>{
         let mut lock=self.connection.lock().await;
         if lock.as_ref().is_none_or(|c|c.is_closed()){*lock=Some(self.connect().await?);}
-        let reply=lock.as_ref().ok_or_else(||ErrorData::internal_error("no local connection",None))?.call_tool_once(p).await;
+        let op=p.arguments.as_ref().and_then(|a|a.get("operation_id")).and_then(serde_json::Value::as_str).map(str::to_owned);
+        let connection=lock.as_ref().ok_or_else(||ErrorData::internal_error("no local connection",None))?;
+        let reply=tokio::select!{
+            r=connection.call_tool_once(p)=>r,
+            _=ctx.ct.cancelled()=>{
+                // rmcp 3.6 call_tool_once cancels on drop. In addition, explicitly
+                // signal the gateway by operation ID on a separate connection.
+                if let Some(op)=op{
+                    let relay=self.clone();
+                    tokio::spawn(async move{
+                        let _=tokio::time::timeout(Duration::from_secs(15),async move{
+                            if let Ok(c)=relay.connect().await{
+                                let mut args=serde_json::Map::new();
+                                args.insert("operation_id".into(),serde_json::Value::String(op));
+                                let _=c.call_tool_once(CallToolRequestParams::new("premiere_cancel").with_arguments(args)).await;
+                            }
+                        }).await;
+                    });
+                }
+                return Err(ErrorData::internal_error("cancel requested; check operation receipt",None));
+            }
+        };
         match reply{
             Ok(r)=>Ok(r),
             Err(_)=>{*lock=None;Err(ErrorData::internal_error("local gateway disconnected; do not automatically replay an edit",None))}

@@ -1,7 +1,6 @@
 //! Native Streamable HTTP MCP front end for an existing live editor backend.
 //! One shared handler and ledger for both local and tunnel clients; never opens
-//! another editor/headless session. The revision check is a gateway preflight,
-//! not yet an atomic GUI-thread transaction.
+//! another editor/headless session. Engine mutations compare revisions on the GUI thread.
 use crate::{dialogue::{self, Aggressiveness,Word},policy::Policy,receipts::{self,Ledger,Outcome,Reservation}};
 use axum::{Router,extract::{Request,State},middleware::{self,Next},response::{IntoResponse,Response},http::StatusCode,routing::get};
 use rmcp::{ErrorData,ServerHandler,RoleServer,model::{CallToolRequestParams,CallToolResponse,CallToolResult,ContentBlock as Content,Implementation,ListToolsResult,PaginatedRequestParams,ServerCapabilities,ServerConfig,Tool},service::RequestContext,transport::streamable_http_server::{StreamableHttpServerConfig,StreamableHttpService,session::local::LocalSessionManager}};
@@ -13,20 +12,32 @@ use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 use tower_http::limit::RequestBodyLimitLayer;
 
-const OWN:&[&str]=&["premiere_snapshot","premiere_receipt","premiere_plan_dialogue_cuts","premiere_media_search"];
+const OWN:&[&str]=&["premiere_snapshot","premiere_receipt","premiere_plan_dialogue_cuts","premiere_media_search","premiere_cancel"];
+
+type ActiveMap=Arc<std::sync::Mutex<std::collections::BTreeMap<String,CancellationToken>>>;
+struct ActiveOperation { active:ActiveMap, id:String }
+impl Drop for ActiveOperation {
+    fn drop(&mut self) {
+        if let Ok(mut active)=self.active.lock(){active.remove(&self.id);}
+    }
+}
 
 #[derive(Clone)]
 pub struct Gateway<H:ServerHandler+Clone>{
     inner:H,
     policy:Policy,
     ledger:Arc<Mutex<Ledger>>,
+    active:ActiveMap,
+    deadline:Duration,
 }
 
 impl<H:ServerHandler+Clone> Gateway<H>{
     pub fn new(inner:H,policy:Policy)->Self{Self::with_ledger(inner,policy,Ledger::new())}
-    pub fn with_ledger(inner:H,policy:Policy,ledger:Ledger)->Self{Self{inner,policy,ledger:Arc::new(Mutex::new(ledger))}}
+    pub fn with_ledger(inner:H,policy:Policy,ledger:Ledger)->Self{Self{inner,policy,ledger:Arc::new(Mutex::new(ledger)),active:Default::default(),deadline:Duration::from_secs(600)}}
+    /// Override the dispatch deadline for deterministic regression tests.
+    pub fn with_deadline(mut self, deadline:Duration)->Self{self.deadline=deadline;self}
     async fn snapshot(&self,ctx:RequestContext<RoleServer>,ledger:&Ledger)->Result<Value,String>{
-        let result=self.inner.call_tool(CallToolRequestParams::new("doc_inspect"),ctx).await.map_err(|e|e.to_string())?;
+        let result=self.inner.call_tool(CallToolRequestParams::new("aperture_internal_snapshot"),ctx).await.map_err(|e|e.to_string())?;
         let CallToolResponse::Complete(r)=result else{return Err("editor did not return a complete document snapshot".into());};
         if r.is_error==Some(true){return Err("live editor document inspection failed".into());}
         let raw=serde_json::to_value(&r).map_err(|e|e.to_string())?;
@@ -34,8 +45,8 @@ impl<H:ServerHandler+Clone> Gateway<H>{
             let text=raw["content"][0]["text"].as_str().ok_or("editor returned no structured snapshot")?;
             serde_json::from_str(text).map_err(|_|"editor returned an invalid document snapshot")?
         };
-        if data.is_null(){return Err("no live document snapshot".into());}
-        Ok(json!({"revision":ledger.revision(&data),"document":data,"guard":"gateway_preflight_not_atomic_with_manual_ui"}))
+        if !data["apertureGuard"].is_object(){return Err("editor did not provide an atomic revision".into());}
+        Ok(json!({"revision":ledger.revision(&data),"document":data,"guard":"atomic_engine_commands; synthetic_UI_input_is_separate"}))
     }
 }
 fn result(data:Value)->CallToolResponse{
@@ -46,7 +57,8 @@ fn error(msg:impl Into<String>)->CallToolResponse{
 }
 fn own_tools()->Result<Vec<Tool>,ErrorData>{
     let defs=[
-        json!({"name":"premiere_snapshot","description":"Inspect the real open document and obtain the session-bound revision required by a mutation. Manual UI changes can race the preflight; do not edit simultaneously.","inputSchema":{"type":"object","properties":{},"additionalProperties":false},"annotations":{"readOnlyHint":true}}),
+        json!({"name":"premiere_snapshot","description":"Inspect the real open document and obtain the session-bound revision required by a mutation. Engine commands compare revisions in the same GUI-thread request. Synthetic UI inputs are separate; do not use manual UI simultaneously with those tools.","inputSchema":{"type":"object","properties":{},"additionalProperties":false},"annotations":{"readOnlyHint":true}}),
+        json!({"name":"premiere_cancel","description":"Signal cancellation of an in-flight operation by its operation_id. The signal is not proof of completion; inspect the receipt afterwards.","inputSchema":{"type":"object","properties":{"operation_id":{"type":"string"}},"required":["operation_id"],"additionalProperties":false},"annotations":{"readOnlyHint":false,"idempotentHint":true}}),
         json!({"name":"premiere_receipt","description":"Look up an operation ID in the durable editor journal. Pending or unknown means inspect first; do not retry blindly.","inputSchema":{"type":"object","properties":{"operation_id":{"type":"string"}},"required":["operation_id"],"additionalProperties":false},"annotations":{"readOnlyHint":true}}),
         json!({"name":"premiere_plan_dialogue_cuts","description":"Plan frame-exact dialogue cuts using the Palmier word-cut algorithm. Selected words are removed; neighbouring words and breathing space are preserved. No edit is performed.","inputSchema":{"type":"object","properties":{"words":{"type":"array","items":{"type":"object","properties":{"start_frame":{"type":"integer"},"end_frame":{"type":"integer"},"selected":{"type":"boolean"}},"required":["start_frame","end_frame","selected"]}},"clip_start":{"type":"integer"},"clip_end":{"type":"integer"},"fps_num":{"type":"integer"},"fps_den":{"type":"integer"},"aggressiveness":{"type":"string","enum":["tight","balanced","loose"]}},"required":["words","clip_start","clip_end","fps_num","fps_den","aggressiveness"],"additionalProperties":false},"annotations":{"readOnlyHint":true}}),
         json!({"name":"premiere_media_search","description":"Search media filenames inside the locally approved project folders. Does not scan the rest of the Mac.","inputSchema":{"type":"object","properties":{"query":{"type":"string","maxLength":256},"limit":{"type":"integer","minimum":1,"maximum":200}},"required":["query"],"additionalProperties":false},"annotations":{"readOnlyHint":true}})
@@ -78,6 +90,7 @@ impl<H:ServerHandler+Clone> ServerHandler for Gateway<H>{
         let listed=self.inner.list_tools(None,ctx).await?;
         if listed.next_cursor.is_some(){return Err(ErrorData::internal_error("unexpected paginated editor tool list",None));}
         let mut tools=own_tools()?;
+        if self.policy.access==crate::policy::Access::Inspect{tools.retain(|t|t.name.as_ref()!="premiere_cancel");}
         for t in listed.tools {
             let name=t.name.as_ref();
             if OWN.contains(&name)||name.starts_with("aperture_internal_")||!self.policy.can_list(name){continue;}
@@ -103,10 +116,18 @@ impl<H:ServerHandler+Clone> ServerHandler for Gateway<H>{
             let task=tokio::task::spawn_blocking(move||search_media(&policy,&q,limit));
             return Ok(match task.await{Ok(v)=>result(v),Err(_)=>error("media search failed")});
         }
+        // Cancellation must not wait behind the operation it cancels.
+        if name=="premiere_cancel"{
+            if self.policy.access==crate::policy::Access::Inspect{return Ok(error("cancel disabled by policy"));}
+            let Some(id)=args["operation_id"].as_str().filter(|s|receipts::valid_id(s))else{return Ok(error("invalid operation_id"));};
+            let active=self.active.lock().map_err(|_|ErrorData::internal_error("operation registry unavailable",None))?;
+            if let Some(token)=active.get(id){token.cancel();return Ok(result(json!({"operation_id":id,"signal_sent":true,"terminal":false})));}
+            return Ok(result(json!({"operation_id":id,"signal_sent":false,"terminal":false,"note":"not active; inspect receipt"})));
+        }
         // All actual editor calls share one gate. Holding it over the editor response
         // prevents one MCP client's render or edit from racing another MCP client.
-        let mut ledger=self.ledger.lock().await;
-        if name=="premiere_snapshot"{return Ok(match self.snapshot(ctx,&ledger).await{Ok(v)=>result(v),Err(e)=>error(e)});}
+        let mut ledger=self.ledger.clone().lock_owned().await;
+        if name=="premiere_snapshot"{return Ok(match self.snapshot(ctx,&ledger).await{Ok(mut v)=>{if let Some(d)=v["document"].as_object_mut(){d.remove("apertureGuard");}result(v)},Err(e)=>error(e)});}
         if name=="premiere_receipt"{
             let id=args["operation_id"].as_str().unwrap_or("");
             return Ok(match ledger.get(id){Some(r)=>result(json!(r)),None=>result(json!({"operation_id":id,"outcome":"not_found_in_journal","session":ledger.session()}))});
@@ -130,33 +151,68 @@ impl<H:ServerHandler+Clone> ServerHandler for Gateway<H>{
         let fingerprint=receipts::digest(&json!({"schema":2,"tool":name,"arguments":args,"revision":rev,"access":self.policy.access,"roots":self.policy.roots()}));
         if let Some(old)=ledger.get(&op){
             if old.fingerprint!=fingerprint{return Ok(error("operation_id already belongs to a different request"));}
-            if old.outcome==Outcome::Complete
-                && let Some(value)=old.result
+            if old.outcome==Outcome::Complete{
+                if let Some(value)=old.result
                     && let Ok(cached)=serde_json::from_value::<CallToolResult>(value){return Ok(cached.into());}
+                return Ok(result(json!({"operation_id":op,"outcome":"complete","cached_result":false,"note":"already completed; original response not retained"})));
+            }
             return Ok(error("operation was dispatched or reserved but its outcome is uncertain; inspect the document and receipt, do not replay"));
         }
         if let Err(e)=self.policy.validate(&name,&mut args){return Ok(error(e));}
-        // Do not reserve a stale or failed preflight. The app can be changed by its
-        // human operator between this snapshot and dispatch; this is not an atomic CAS.
+        // Reject stale preflights before reserving; the engine compares again on the GUI thread.
         let snap=match self.snapshot(ctx.clone(),&ledger).await{Ok(v)=>v,Err(e)=>return Ok(error(e))};
         if snap["revision"].as_str()!=Some(rev.as_str()){return Ok(error("stale document revision; inspect the open editor again"));}
+        if ctx.ct.is_cancelled(){return Ok(error("cancelled before dispatch"));}
         if ledger.reserve(&op,&fingerprint)!=Reservation::New{return Ok(error("operation ledger is unavailable, full or conflicting"));}
-        let req=CallToolRequestParams::new(name).with_arguments(args.as_object().cloned().unwrap_or_default());
-        let reply=tokio::time::timeout(Duration::from_secs(600),self.inner.call_tool(req,ctx)).await;
-        match reply{
-            Ok(Ok(CallToolResponse::Complete(r)))=>{
+        let req=if matches!(name.as_str(),"command_run"|"command_batch"|"media_import"){
+            CallToolRequestParams::new("aperture_internal_execute").with_arguments(
+                json!({"tool":name,"arguments":args,"expected":snap["document"]["apertureGuard"]}).as_object().cloned().unwrap_or_default())
+        }else{CallToolRequestParams::new(name).with_arguments(args.as_object().cloned().unwrap_or_default())};
+        // Keep the worker and durable ledger alive if the HTTP/stdio caller disappears.
+        // The request owner cancels on drop; the worker gets a grace period to stop its job.
+        let mut ctx=ctx;
+        let token=ctx.ct.child_token();
+        ctx.ct=token.clone();
+        let _request_guard=token.clone().drop_guard();
+        {
+            let mut active=self.active.lock().map_err(|_|ErrorData::internal_error("operation registry unavailable",None))?;
+            active.insert(op.clone(),token.clone());
+        }
+        let active=ActiveOperation{active:self.active.clone(),id:op.clone()};
+        let inner=self.inner.clone();
+        let deadline=self.deadline;
+        let worker=tokio::spawn(async move{
+            let _active=active;
+            let future=inner.call_tool(req,ctx);
+            tokio::pin!(future);
+            let reply=tokio::select!{
+                r=&mut future=>Some(r),
+                _=tokio::time::sleep(deadline)=>{
+                    token.cancel();
+                    let _=tokio::time::timeout(Duration::from_secs(90),&mut future).await;
+                    None
+                }
+                _=token.cancelled()=>{
+                    let _=tokio::time::timeout(Duration::from_secs(90),&mut future).await;
+                    None
+                }
+            };
+            match reply{
+            Some(Ok(CallToolResponse::Complete(r)))=>{
                 // A reported application error can follow a partial mutation.
                 // Do not automatically replay it, even if its text says "failed".
                 let outcome=if r.is_error==Some(true){Outcome::Unknown}else{Outcome::Complete};
-                let stored=serde_json::to_value(&r).ok().filter(|v|serde_json::to_vec(v).is_ok_and(|b|b.len()<=262_144));
+                let stored=serde_json::to_value(&r).ok().filter(|v|serde_json::to_vec(v).is_ok_and(|b|b.len()<=32_768));
                 if ledger.finish(&op,outcome,stored).is_err(){return Ok(error("receipt write failed after dispatch; inspect the editor"));}
                 Ok(r.into())
             },
             _=>{
                 let _ = ledger.finish(&op,Outcome::Unknown,None);
-                Ok(error("editor outcome uncertain after dispatch; inspect document and premiere_receipt"))
+                Ok(error("editor outcome uncertain after dispatch; cancellation requested; inspect document and premiere_receipt"))
             }
-        }
+            }
+        });
+        worker.await.map_err(|_|ErrorData::internal_error("operation worker stopped; inspect durable receipt before retrying",None))?
     }
 }
 

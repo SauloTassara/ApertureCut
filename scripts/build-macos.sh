@@ -21,6 +21,17 @@ else
   git -C "$FC" apply --check "$ROOT/patches/filmcraft-aperture.patch"
   git -C "$FC" apply "$ROOT/patches/filmcraft-aperture.patch"
 fi
+# Verify the entire integrated source tree without touching the real Git index.
+actual_tree="$(
+  idx="$(mktemp "$ROOT/build/filmcraft-index.XXXXXXXX")"
+  trap 'rm -f "$idx"' EXIT
+  rm -f "$idx"
+  export GIT_INDEX_FILE="$idx"
+  git -C "$FC" read-tree HEAD
+  git -C "$FC" add -A
+  git -C "$FC" write-tree
+)"
+[[ "$actual_tree" == "$(cat "$ROOT/patches/filmcraft-tree.txt")" ]] || { echo "Integrated FilmCraft tree differs from the audited tree"; exit 1; }
 if [[ ! -f "$ARCHIVE" ]]; then
   curl --fail --location --proto "=https" --tlsv1.2 "https://github.com/openai/tunnel-client/releases/download/v0.0.22/tunnel-client-v0.0.22-darwin-arm64.zip" -o "$ARCHIVE.tmp"
   mv "$ARCHIVE.tmp" "$ARCHIVE"
@@ -31,7 +42,7 @@ cargo test --locked --manifest-path "$ROOT/native/Cargo.toml"
 export CARGO_TARGET_DIR="$ROOT/build/cargo-native"
 cargo build --locked --release --manifest-path "$ROOT/native/Cargo.toml" --target aarch64-apple-darwin --bin premiere-relay
 export CARGO_TARGET_DIR="$ROOT/build/cargo-editor"
-# The new path dependency changes the upstream lockfile on the first Mac build.
+# The exact fork patch includes the locked native path dependency.
 cargo build --locked --release --manifest-path "$FC/Cargo.toml" --target aarch64-apple-darwin -p filmcraft
 STAGE="$(mktemp -d "$ROOT/build/package.XXXXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
@@ -48,14 +59,22 @@ for executable in tunnel-client cloudflared; do
   [[ -n "$file_path" ]] || { echo "Missing bundled $executable"; exit 1; }
   cp "$file_path" "$BIN/$executable"
 done
+manifest="$(find "$STAGE/tunnel" -type f -name cloudflared-manifest.json -print -quit)"
+[[ -n "$manifest" ]] || { echo "Missing companion manifest"; exit 1; }
+cp "$manifest" "$BIN/cloudflared-manifest.json"
+# Check Swift and Rust agree on the system symlink aliases.
+root_test="$(mktemp -d /tmp/aperture-root.XXXXXXXX)"
+[[ "$("$BIN/aperture-config" --canonical-root "$root_test")" == "$(cd "$root_test" && pwd -P)" ]]
+rmdir "$root_test"
 cp "$ROOT/macos/Info.plist" "$APP/Contents/Info.plist"
 cp "$FC/assets/app-icon/filmcraft.icns" "$RES/ApertureCut.icns"
 cp "$FC/NOTICE" "$RES/NOTICE"
 cp "$ROOT/upstreams.lock.json" "$ROOT/tunnel.lock.json" "$RES/"
 plutil -lint "$APP/Contents/Info.plist"
 printf "APPL????" > "$APP/Contents/PkgInfo"
-chmod +x "$BIN/"*
-for binary in "$BIN/"*; do
+for executable in ApertureCut premiere-relay aperture-config tunnel-client cloudflared; do
+  binary="$BIN/$executable"
+  chmod +x "$binary"
   [[ "$(lipo -archs "$binary")" == arm64 ]] || { echo "Not arm64: $binary"; exit 1; }
   codesign --force --sign - "$binary"
 done

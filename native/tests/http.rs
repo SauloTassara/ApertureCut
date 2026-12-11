@@ -11,7 +11,7 @@ const TOKEN:&str="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 const HOST:&str="127.0.0.1:19790";
 
 #[derive(Clone,Default)]
-struct MockEditor {edits:Arc<AtomicU64>}
+struct MockEditor {edits:Arc<AtomicU64>,race:Arc<std::sync::atomic::AtomicBool>,slow:Arc<std::sync::atomic::AtomicBool>,cancelled:Arc<std::sync::atomic::AtomicBool>}
 impl ServerHandler for MockEditor{
     fn get_info(&self)->ServerConfig{ServerConfig::new(ServerCapabilities::builder().enable_tools().build())}
     async fn list_tools(&self,_:Option<PaginatedRequestParams>,_:RequestContext<RoleServer>)->Result<ListToolsResult,ErrorData>{
@@ -20,10 +20,22 @@ impl ServerHandler for MockEditor{
         })).unwrap()).collect();
         Ok(ListToolsResult::with_all_items(tools))
     }
-    async fn call_tool(&self,req:CallToolRequestParams,_:RequestContext<RoleServer>)->Result<CallToolResponse,ErrorData>{
+    async fn call_tool(&self,req:CallToolRequestParams,ctx:RequestContext<RoleServer>)->Result<CallToolResponse,ErrorData>{
         let reply=match req.name.as_ref(){
-            "doc_inspect"=>json!({"project":{"id":123},"sequence":{"id":1,"edits":self.edits.load(Ordering::SeqCst)}}),
-            "command_run"=>{
+            "doc_inspect"|"aperture_internal_snapshot"=>json!({"project":{"id":123},"sequence":{"id":1,"edits":self.edits.load(Ordering::SeqCst)},"apertureGuard":{"edits":self.edits.load(Ordering::SeqCst)}}),
+            "aperture_internal_execute"=>{
+                let envelope=Value::Object(req.arguments.clone().unwrap_or_default());
+                if self.race.swap(false,Ordering::SeqCst){self.edits.fetch_add(1,Ordering::SeqCst);}
+                if self.slow.load(Ordering::SeqCst){
+                    ctx.ct.cancelled().await;
+                    self.cancelled.store(true,Ordering::SeqCst);
+                    return Ok(CallToolResult::error(vec![Content::text("cancelled")]).into());
+                }
+                if envelope["expected"]["edits"].as_u64()!=Some(self.edits.load(Ordering::SeqCst)){
+                    return Ok(CallToolResult::error(vec![Content::text("stale GUI revision")]).into());
+                }
+                let req=CallToolRequestParams::new(envelope["tool"].as_str().unwrap_or_default().to_owned())
+                    .with_arguments(envelope["arguments"].as_object().cloned().unwrap_or_default());
                 self.edits.fetch_add(1,Ordering::SeqCst);
                 if req.arguments.as_ref().and_then(|a|a.get("id")).and_then(Value::as_str)==Some("synthetic.partial"){
                     return Ok(CallToolResult::error(vec![Content::text("synthetic failure after mutation")]).into())
@@ -78,6 +90,7 @@ async fn protocol_discovery_filters_tools_and_names_server_premiere(){
     assert!(names.contains(&"doc_inspect"));
     assert!(!names.contains(&"command_run"));
     assert!(!names.contains(&"ui_control"));
+    assert!(!names.contains(&"premiere_cancel"));
 }
 #[tokio::test]
 async fn two_clients_share_receipts_and_stale_guard(){
@@ -107,6 +120,34 @@ async fn uncertain_application_result_is_not_replayed(){
     let receipt=data(&tool(&app,5,"premiere_receipt",json!({"operation_id":"uncertain-edit-1"})).await);
     assert_eq!(receipt["outcome"],"unknown");
 }
+#[tokio::test]
+async fn manual_edit_between_preflight_and_dispatch_is_rejected(){
+    let editor=MockEditor::default();
+    let count=editor.edits.clone();let race=editor.race.clone();
+    let app=app(editor,Access::Full);init(&app).await;
+    let s=data(&tool(&app,2,"premiere_snapshot",json!({})).await);
+    race.store(true,Ordering::SeqCst);
+    let r=tool(&app,3,"command_run",json!({"id":"timeline.place","params":{"item":1},"operation_id":"manual-race-01","expected_revision":s["revision"]})).await;
+    assert_eq!(r["isError"],true);
+    assert_eq!(count.load(Ordering::SeqCst),1,"only the manual edit was applied");
+}
+
+#[tokio::test]
+async fn timeout_signals_cancellation_before_recording_uncertain_outcome(){
+    let editor=MockEditor::default();
+    editor.slow.store(true,Ordering::SeqCst);
+    let cancelled=editor.cancelled.clone();
+    let handler=Gateway::new(editor,Policy::new(Access::Full,vec![]).unwrap()).with_deadline(std::time::Duration::from_millis(25));
+    let app=router(handler,GatewayConfig{port:19790,bearer:TOKEN.into()},CancellationToken::new()).unwrap();
+    init(&app).await;
+    let s=data(&tool(&app,2,"premiere_snapshot",json!({})).await);
+    let r=tool(&app,3,"command_run",json!({"id":"timeline.place","params":{},"operation_id":"timeout-0001","expected_revision":s["revision"]})).await;
+    assert_eq!(r["isError"],true);
+    assert!(cancelled.load(Ordering::SeqCst));
+    let receipt=data(&tool(&app,4,"premiere_receipt",json!({"operation_id":"timeout-0001"})).await);
+    assert_eq!(receipt["outcome"],"unknown");
+}
+
 #[tokio::test]
 async fn auth_and_host_origin_validation(){
     let app=app(MockEditor::default(),Access::Inspect);

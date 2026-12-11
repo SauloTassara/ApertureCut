@@ -88,7 +88,19 @@ impl Policy {
     }
     pub fn validate(&self,name:&str,args:&mut Value)->Result<(),String>{
         if !self.can_list(name){return Err("tool disabled by local operator policy".into());}
-        if self.access==Access::Full {return Ok(());}
+        // Export tracking and the atomic batch protocol are shared by all scopes.
+        if name=="command_batch" {
+            let steps=args.get("steps").and_then(Value::as_array).ok_or("missing command steps")?;
+            if steps.is_empty()||steps.len()>50{return Err("batch must contain 1 to 50 operations".into());}
+            if steps.iter().any(|s|s["id"]=="file.exportMedia"){return Err("run exports as a separate command_run".into());}
+        }
+        if self.access==Access::Full {
+            if name=="command_run" && args["id"]=="file.exportMedia" {
+                if args.get("params").is_none_or(|p|!p.is_object()) {return Err("export requires params".into());}
+                args["params"]["wait"]=Value::Bool(true);
+            }
+            return Ok(());
+        }
         if name=="media_import" {self.validate_import(args)?;}
         if name=="command_run" {
             let id=args.get("id").and_then(Value::as_str).ok_or("missing command id")?.to_owned();
@@ -120,6 +132,7 @@ impl Policy {
             let actual=self.existing_media(Path::new(raw))?;
             *p=Value::String(actual.to_str().ok_or("invalid Unicode path")?.to_owned());
         }
+        args.as_object_mut().ok_or("invalid import parameters")?.insert("apertureExplicitFilesOnly".into(),Value::Bool(true));
         Ok(())
     }
     fn validate_command(&self,id:&str,params:&mut Value)->Result<(),String>{
