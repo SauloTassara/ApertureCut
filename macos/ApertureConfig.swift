@@ -165,9 +165,14 @@ func probeReady(_ file: URL) -> Bool {
     guard let url = u.url else { return false }
     let probe = Process()
     probe.executableURL = URL(fileURLWithPath: "/usr/bin/curl")
-    probe.arguments = ["--disable","--silent","--fail","--noproxy","*","--proto","=http","--max-time","2","--output","/dev/null",url.absoluteString]
-    probe.standardInput = FileHandle.nullDevice; probe.standardOutput = FileHandle.nullDevice; probe.standardError = FileHandle.nullDevice
-    do { try probe.run(); probe.waitUntilExit(); return probe.terminationStatus == 0 } catch { return false }
+    probe.arguments = ["--disable","--silent","--fail","--noproxy","*","--proto","=http","--max-time","2","--output","/dev/null","--write-out","%{http_code}",url.absoluteString]
+    let status = Pipe()
+    probe.standardInput = FileHandle.nullDevice; probe.standardOutput = status; probe.standardError = FileHandle.nullDevice
+    do {
+        try probe.run()
+        probe.waitUntilExit()
+        return probe.terminationStatus == 0 && status.fileHandleForReading.readDataToEndOfFile() == Data("200".utf8)
+    } catch { return false }
 }
 func supervise() throws {
     guard let s = try load(), s.localEnabled, s.tunnelEnabled,
