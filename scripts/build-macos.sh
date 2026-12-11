@@ -66,6 +66,8 @@ cp "$manifest" "$BIN/cloudflared-manifest.json"
 root_test="$(mktemp -d /tmp/aperture-root.XXXXXXXX)"
 [[ "$("$BIN/aperture-config" --canonical-root "$root_test")" == "$(cd "$root_test" && pwd -P)" ]]
 rmdir "$root_test"
+# Exercise the real helper with synthetic files and a loopback-only readiness fixture.
+python3 "$ROOT/scripts/test-config-helper.py" "$BIN/aperture-config"
 cp "$ROOT/macos/Info.plist" "$APP/Contents/Info.plist"
 cp "$FC/assets/app-icon/filmcraft.icns" "$RES/ApertureCut.icns"
 cp "$FC/NOTICE" "$RES/NOTICE"

@@ -66,6 +66,18 @@ func chatGPTStatus() -> String {
     if NSRunningApplication.runningApplications(withBundleIdentifier: id).count > 0 { return "running" }
     return NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) == nil ? "not detected" : "installed"
 }
+// The editor passes its already-locked open file description on stdin.
+func verifyEditorLease() throws {
+    guard let home = ProcessInfo.processInfo.environment["HOME"] else { throw ConfigError.invalid }
+    let path = URL(fileURLWithPath: home).appendingPathComponent("Library/Application Support/ApertureCut/editor.lock").path
+    var held = stat()
+    var named = stat()
+    guard fstat(STDIN_FILENO, &held) == 0, lstat(path, &named) == 0,
+          held.st_dev == named.st_dev, held.st_ino == named.st_ino,
+          (held.st_mode & S_IFMT) == S_IFREG,
+          flock(STDIN_FILENO, LOCK_EX | LOCK_NB) == 0 else { throw ConfigError.invalid }
+}
+
 func configure() throws {
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
@@ -242,7 +254,21 @@ do {
         print(try canonicalRoot(CommandLine.arguments[2]))
     case "--busy": alert("ApertureCut is open", "Quit the editor before changing MCP settings.")
     case "--tunnel-supervise": try supervise()
-    case "--configure": try configure()
+    case "--configure":
+        let editor = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent("ApertureCut")
+        let process = Process()
+        process.executableURL = editor
+        process.arguments = ["--configure-mcp"]
+        try process.run()
+        process.waitUntilExit()
+        exit(process.terminationStatus)
+    case "--configure-locked":
+        try verifyEditorLease()
+        try configure()
+    case "--check-config-lease": try verifyEditorLease()
+    case "--check-ready":
+        guard CommandLine.arguments.count == 3 else { exit(64) }
+        exit(probeReady(URL(fileURLWithPath: CommandLine.arguments[2])) ? 0 : 1)
     default: exit(64)
     }
 } catch {

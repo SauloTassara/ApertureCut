@@ -524,7 +524,7 @@ index 84e1a41037b197334fb36b239acdd3a2ade7e01d..47b21217181488822b43af491259582d
  objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSProcessInfo", "NSString", "NSArray"] }
 diff --git a/apps/filmcraft/src/aperture_runtime.rs b/apps/filmcraft/src/aperture_runtime.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..8c2ee8453ba4a2ff7cee8a14d966ddb590fe26ab
+index 0000000000000000000000000000000000000000..c1bb131d1c5c603d8a0c14a7b8ad4a96605b766e
 --- /dev/null
 +++ b/apps/filmcraft/src/aperture_runtime.rs
 @@ -0,0 +1,119 @@
@@ -564,29 +564,29 @@ index 0000000000000000000000000000000000000000..8c2ee8453ba4a2ff7cee8a14d966ddb5
 +}
 +pub fn configure_requested()->bool{
 +    if !is_bundle()||!std::env::args_os().any(|a|a=="--configure-mcp"){return false;}
-+    let Ok(_lock)=lock_instance() else { if let Some(h)=helper(){let _=Command::new(h).arg("--busy").status();} return true; };
-+    if let Some(h)=helper(){let _=Command::new(h).arg("--configure").status();}
++    let Ok(lease)=lock_instance() else { if let Some(h)=helper(){let _=Command::new(h).arg("--busy").status();} return true; };
++    if let Some(h)=helper(){let _=Command::new(h).arg("--configure-locked").stdin(Stdio::from(lease)).status();}
 +    true
 +}
-+fn settings()->Option<Settings>{
++fn settings(lease:&std::fs::File)->Option<Settings>{
 +    let h=helper()?;
 +    let mut out=Command::new(&h).arg("--load").stderr(Stdio::null()).output().ok()?;
 +    if out.status.code()==Some(2){
-+        let status=Command::new(&h).arg("--configure").status().ok()?;
++        let status=Command::new(&h).arg("--configure-locked").stdin(Stdio::from(lease.try_clone().ok()?)).status().ok()?;
 +        if !status.success(){return None;}
 +        out=Command::new(&h).arg("--load").stderr(Stdio::null()).output().ok()?;
 +    }
 +    if !out.status.success(){return None;}
 +    serde_json::from_slice(&out.stdout).ok()
 +}
-+pub fn prepare(launch:&mut crate::args::Launch){
++pub fn prepare(launch:&mut crate::args::Launch,lease:&std::fs::File){
 +    if !is_bundle(){return;}
 +    launch.control=Default::default();
 +    launch.control_input_only=false;
 +    if let Some(home)=std::env::var_os("HOME"){
 +        launch.data_dir=Some(PathBuf::from(home).join("Library/Application Support/ApertureCut/editor"));
 +    }
-+    let Some(s)=settings().filter(|s|s.local_enabled)else{return;};
++    let Some(s)=settings(lease).filter(|s|s.local_enabled)else{return;};
 +    if s.local_bearer.len()!=64 || !s.local_bearer.bytes().all(|b|b.is_ascii_hexdigit()){
 +        log::warn!("ApertureCut: invalid MCP credential");return;
 +    }
@@ -648,7 +648,7 @@ index 0000000000000000000000000000000000000000..8c2ee8453ba4a2ff7cee8a14d966ddb5
 +    stop_tunnel();
 +}
 diff --git a/apps/filmcraft/src/main.rs b/apps/filmcraft/src/main.rs
-index fda72bf82e5cab476b86a5cf2807311f9ff08f8c..d2b07074237a6a1dac44ecb4ac71dac487eb6091 100644
+index fda72bf82e5cab476b86a5cf2807311f9ff08f8c..14e61621d2d1f78fb1fabc9eddac70c71cae3d81 100644
 --- a/apps/filmcraft/src/main.rs
 +++ b/apps/filmcraft/src/main.rs
 @@ -198,7 +198,12 @@ fn reject_nightly_cli_overrides(nightly: bool, launch: &Launch) {
@@ -676,8 +676,8 @@ index fda72bf82e5cab476b86a5cf2807311f9ff08f8c..d2b07074237a6a1dac44ecb4ac71dac4
 +        }
 +    } else { None };
 +    #[cfg(target_os = "macos")]
-+    if !nightly && aperture_runtime::is_bundle() {
-+        aperture_runtime::prepare(&mut launch);
++    if !nightly && let Some(lease) = _instance_guard.as_ref() {
++        aperture_runtime::prepare(&mut launch,lease);
 +        filmcraft_ui_egui::exit_hook::set(Box::new(aperture_runtime::stop));
 +    }
      let data_root = launch.data_dir.clone().or_else(default_data_dir);
