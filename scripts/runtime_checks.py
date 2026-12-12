@@ -27,6 +27,27 @@ def source_ids():
     return pin, asset, url
 
 
+# Apple's mach-o/loader.h: LOAD, LOAD_WEAK, REEXPORT, LAZY_LOAD, LOAD_UPWARD.
+DYLIB_LOADS = {0xC, 0x80000018, 0x8000001F, 0x20, 0x80000023}
+
+
+def check_dylib(command, name):
+    """Validate the install name itself, not otool's human-readable output."""
+    if len(command) < 24:
+        raise ValueError(f"truncated dylib command in {name}")
+    # Both dylib_command and macOS 15+ dylib_use_command store nameoff here.
+    start, = struct.unpack_from("<I", command, 8)
+    end = command.find(b"\0", start)
+    if start < 24 or end <= start:
+        raise ValueError(f"invalid dylib name in {name}")
+    path = command[start:end].decode("utf-8")
+    if any(part in ("", ".", "..") for part in path.removeprefix("/").split("/")):
+        raise ValueError(f"invalid library path in {name}: {path!r}")
+    if not (path.startswith(("/System/Library/", "/usr/lib/"))
+            or re.fullmatch(r"@rpath/libswift[A-Za-z0-9_.+-]+\.dylib", path)):
+        raise ValueError(f"unexpected non-system library in {name}: {path!r}")
+
+
 def arm_code(data, name, *, minimum=None):
     """Hash Mach-O __text: unlike a whole-file digest it survives ad-hoc bundle signing."""
     magic, cpu, _, kind, count, cmd_bytes, _, _ = struct.unpack_from("<8I", data)
@@ -35,10 +56,14 @@ def arm_code(data, name, *, minimum=None):
     offset = 32
     code = []
     mac_target = None
+    linked = False
     for _ in range(count):
         command, size = struct.unpack_from("<II", data, offset)
         if size < 8 or offset + size > 32 + cmd_bytes:
             raise ValueError(f"invalid load command in {name}")
+        if command in DYLIB_LOADS:
+            check_dylib(data[offset:offset + size], name)
+            linked = True
         if command == 0x32:  # LC_BUILD_VERSION
             platform, minos = struct.unpack_from("<II", data, offset + 8)
             if platform == 1:
@@ -54,6 +79,8 @@ def arm_code(data, name, *, minimum=None):
                         raise ValueError(f"invalid executable section in {name}")
                     code.append(sha256(data[start:start + length]).hexdigest())
         offset += size
+    if not linked:
+        raise ValueError(f"no dynamic libraries in {name}")
     if len(code) != 1 or offset != 32 + cmd_bytes:
         raise ValueError(f"missing or ambiguous executable section in {name}")
     if minimum is not None and mac_target != minimum << 16:
@@ -93,5 +120,9 @@ def check_source(path):
 if __name__ == "__main__":
     if sys.argv[1:] == ["--source-ids"]:
         print(*source_ids())
+    elif len(sys.argv) == 3 and sys.argv[1] == "--check-dylibs":
+        binary = Path(sys.argv[2])
+        arm_code(binary.read_bytes(), binary.name)
+        print(f"Verified linked libraries: {binary.name}")
     else:
         check_source(Path(sys.argv[1]))

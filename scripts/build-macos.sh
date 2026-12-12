@@ -21,6 +21,7 @@ if [[ "${1:-}" == --swift-preflight ]]; then
   swift_setup -typecheck
   swift_config -typecheck -D APERTURE_CONFIG_TESTS
   python3 "$ROOT/scripts/check-swift-lease.py"
+  python3 -B "$ROOT/scripts/test-macos-links.py"
   exit 0
 fi
 if (( $# != 0 )); then
@@ -137,15 +138,10 @@ cargo build --locked --release --manifest-path "$FC/Cargo.toml" --target aarch64
 cp "$CARGO_TARGET_DIR/aarch64-apple-darwin/release/filmcraft" "$BIN/ApertureCut"
 cp "$ROOT/build/cargo-native/aarch64-apple-darwin/release/premiere-relay" "$BIN/premiere-relay"
 check_dylibs() {
-  local binary="$1" deps
-  deps="$(otool -L "$binary")"
-  printf '%s\n' "$deps"
-  # No Homebrew, build-directory or user-installed dynamic runtime may be required.
-  printf '%s\n' "$deps" | awk '
-    NR == 1 { next }
-    /^[[:space:]]*(\/System\/Library\/|\/usr\/lib\/|@rpath\/libswift[^/]+\.dylib[[:space:]])/ { next }
-    NF { print "Unexpected non-system library: " $0 > "/dev/stderr"; exit 1 }
-  '
+  # Keep the loader listing as diagnostic evidence only. The same Mach-O parser
+  # enforces the policy before signing and in the finished archive.
+  otool -L "$1"
+  python3 "$ROOT/scripts/runtime_checks.py" --check-dylibs "$1"
 }
 for executable in ApertureCut premiere-relay aperture-config tunnel-client cloudflared; do
   binary="$BIN/$executable"
