@@ -2,10 +2,24 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 [[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] || { echo "Build requires an Apple Silicon Mac."; exit 1; }
-export MACOSX_DEPLOYMENT_TARGET=27.0
+export MACOSX_DEPLOYMENT_TARGET=26.0
+for tool in swiftc clang codesign lipo otool ditto python3 git; do
+  command -v "$tool" >/dev/null || { echo "Missing tool: $tool" >&2; exit 1; }
+done
+sdk_version="$(xcrun --sdk macosx --show-sdk-version)"
+[[ "${sdk_version%%.*}" -ge 26 ]] || { echo "macOS SDK 26 or newer required (found $sdk_version)" >&2; exit 1; }
+SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
+export SDKROOT
+echo "macOS SDK $sdk_version, deployment target $MACOSX_DEPLOYMENT_TARGET"
+python3 -c 'import sys; assert sys.version_info >= (3, 9), "Python 3.9+ required"'
+for plist in "$ROOT/macos/Info.plist" "$ROOT/macos/SetupInfo.plist"; do
+  [[ "$(plutil -extract LSMinimumSystemVersion raw "$plist")" == "$MACOSX_DEPLOYMENT_TARGET" ]] || {
+    echo "Deployment target mismatch in $plist" >&2; exit 1;
+  }
+done
 # The offline check must use the same Swift sources and imports as the package.
 swift_app() {
-  xcrun swiftc -swift-version 5 -target arm64-apple-macosx27.0 -framework AppKit "$@"
+  xcrun swiftc -swift-version 5 -target "arm64-apple-macosx${MACOSX_DEPLOYMENT_TARGET}" -framework AppKit "$@"
 }
 swift_config() {
   swift_app -framework Security -import-objc-header "$ROOT/macos/ApertureLease.h" \
@@ -32,7 +46,10 @@ fi
 FC="$ROOT/upstreams/filmcraft"
 read -r PIN TUNNEL_ASSET TUNNEL_URL < <(python3 "$ROOT/scripts/runtime_checks.py" --source-ids)
 ARCHIVE="$ROOT/runtime/$TUNNEL_ASSET"
-command -v cargo >/dev/null; command -v rustup >/dev/null; xcodebuild -version; xcrun --sdk macosx --show-sdk-version
+command -v rustup >/dev/null || { echo "Install Rust via rustup and source ~/.cargo/env (see README)" >&2; exit 1; }
+rustc -Vv
+cargo --version
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-3}"
 mkdir -p "$ROOT/upstreams" "$ROOT/runtime" "$ROOT/build" "$ROOT/dist"
 if [[ ! -d "$FC/.git" ]]; then
   git init "$FC"; git -C "$FC" remote add origin https://github.com/storytold/filmcraft.git
@@ -157,7 +174,7 @@ check_dylibs "$SETUP_BIN/aperture-mcp-setup"
 codesign --force --sign - "$SETUP_BIN/aperture-mcp-setup"
 codesign --force --sign - "$SETUP_APP"
 # Produce the archive before its disposable offline smoke test.
-OUTPUT="$ROOT/dist/ApertureCut-arm64.app.zip"
+OUTPUT="$STAGE/ApertureCut-arm64.app.zip"
 [[ ! -e "$OUTPUT" ]] || { echo "Output already exists: $OUTPUT"; exit 1; }
 ditto -c -k --keepParent "$BUNDLE_DIR" "$OUTPUT"
 python3 "$ROOT/scripts/verify-macos-archive.py" "$BUNDLE_DIR" "$OUTPUT"
@@ -183,5 +200,16 @@ mkdir -m 700 "$STAGE/metadata-home"
 env -i HOME="$STAGE/metadata-home" PATH=/usr/bin:/bin "$BIN/ApertureCut" --version
 env -i HOME="$STAGE/metadata-home" PATH=/usr/bin:/bin "$BIN/tunnel-client" --help >/dev/null
 env -i HOME="$STAGE/metadata-home" PATH=/usr/bin:/bin "$BIN/cloudflared" --version
-shasum -a 256 "$OUTPUT"
+delivery="$ROOT/dist/ApertureCut-arm64.app.zip"
+if [[ -e "$delivery" ]]; then
+  backup="$(mktemp -d "$ROOT/dist/previous.XXXXXXXX")"
+  mv "$delivery" "$backup/"
+  if [[ -f "$ROOT/dist/SHA256SUMS.txt" ]]; then
+    cp "$ROOT/dist/SHA256SUMS.txt" "$backup/"
+  fi
+  echo "Previous archive preserved in $backup"
+fi
+mv "$OUTPUT" "$delivery"
+OUTPUT="$delivery"
+(cd "$ROOT/dist" && shasum -a 256 ApertureCut-arm64.app.zip | tee SHA256SUMS.txt)
 echo "Built local archive: $OUTPUT"

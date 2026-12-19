@@ -4,13 +4,13 @@ import struct
 from runtime_checks import arm_code
 
 
-def fixture(kind, path, *, modern=False):
+def fixture(kind, path, *, modern=False, target=26 << 16):
     # One section of surrogate code, one build command, one load command.
     begin = 28 if modern else 24
     size = (begin + len(path) + 7) & ~7
     load = struct.pack("<6I", kind, size, begin, 0x1A741800 if modern else 0, 0, 0)
     load = (load.ljust(begin, b"\0") + path).ljust(size, b"\0")
-    build = struct.pack("<6I", 0x32, 24, 1, 27 << 16, 27 << 16, 0)
+    build = struct.pack("<6I", 0x32, 24, 1, target, (26 << 16) + (5 << 8), 0)
     commands = 152 + len(build) + len(load)
     header = struct.pack("<8I", 0xFEEDFACF, 0x0100000C, 0, 2, 3, commands, 0, 0)
     segment = struct.pack("<II16sQQQQiiII", 0x19, 152, b"__TEXT", 0, 0, 0, 0, 0, 0, 1, 0)
@@ -20,7 +20,7 @@ def fixture(kind, path, *, modern=False):
 
 def check(sample, allowed):
     try:
-        digest = arm_code(sample, "ApertureCut Sample", minimum=27)
+        digest = arm_code(sample, "ApertureCut Sample", minimum=26)
     except ValueError:
         if allowed:
             raise
@@ -39,4 +39,16 @@ if __name__ == "__main__":
                  b"/usr/local/lib/a.dylib\0", b"/Users/Local Build/a.dylib\0",
                  b"/usr/lib/../local/lib/a.dylib\0", b"", b"/usr/lib"):
         check(fixture(0xC, path), False)
-    print("Mach-O checks: 19 dependency cases passed.")
+    lib = b"/usr/lib/libSystem.B.dylib\0"
+    for version in (26 << 16 | 5 << 8, 27 << 16):
+        check(fixture(0xC, lib, target=version), False)
+    older = fixture(0xC, lib, target=13 << 16)
+    check(older, False)
+    arm_code(older, "pinned runtime")
+    try:
+        arm_code(fixture(0xC, lib, target=27 << 16), "future runtime")
+    except ValueError:
+        pass
+    else:
+        raise RuntimeError("incompatible runtime accepted")
+    print("Mach-O checks: 19 dependency and 5 deployment cases passed.")

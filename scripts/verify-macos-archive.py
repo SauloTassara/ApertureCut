@@ -3,7 +3,7 @@ from hashlib import sha256
 from pathlib import Path
 import plistlib
 import sys
-from runtime_checks import ROOT, arm_code, check_manifest, locked
+from runtime_checks import ROOT, TARGET_MAJOR, arm_code, check_manifest, locked
 from zipfile import ZipFile
 
 
@@ -66,12 +66,12 @@ def verify(folder, archive):
             if "/MacOS/" in item:
                 name = item.rsplit("/", 1)[1]
                 runtime = lock["executables"].get(name)
-                text = arm_code(bundle_zip.read(member), name, minimum=None if runtime else 27)
+                text = arm_code(bundle_zip.read(member), name, minimum=None if runtime else TARGET_MAJOR)
                 if runtime and runtime["text_sha256"] != text:
                     raise ValueError(f"Bundled code differs from official runtime: {name}")
             elif item.endswith("/Info.plist"):
                 info = plistlib.loads(bundle_zip.read(member))
-                if info.get("LSMinimumSystemVersion") != "27.0" or info.get("LSArchitecturePriority") != ["arm64"]:
+                if info.get("LSMinimumSystemVersion") != f"{TARGET_MAJOR}.0" or info.get("LSArchitecturePriority") != ["arm64"]:
                     raise ValueError(f"Wrong system or architecture target: {item}")
                 if item.rsplit("/", 1)[0] + "/MacOS/" + info["CFBundleExecutable"] not in files:
                     raise ValueError(f"Invalid executable name in {item}")

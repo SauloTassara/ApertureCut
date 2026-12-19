@@ -1,6 +1,8 @@
 # ApertureCut — personal Apple Silicon editor
 
-Private optimized release candidate (0.1.0), Apple Silicon only. The FilmCraft Rust editor is the only authoritative project, timeline, renderer and undo engine. Palmier's historical open-source word-cut planner has been ported to Rust. The other Palmier features are candidates for individual ports; no second editor is embedded.
+[macOS 26 / 26.5.1 ローカルビルド手順](docs/MACOS26-JA.md)
+
+Optimized release candidate (0.1.0), Apple Silicon only. The FilmCraft Rust editor is the only authoritative project, timeline, renderer and undo engine. Palmier's historical open-source word-cut planner has been ported to Rust. The other Palmier features are candidates for individual ports; no second editor is embedded.
 
 ## What's in this checkout
 - Exact upstream commits in `upstreams.lock.json`; integrated FilmCraft tree hash pinned in `patches/filmcraft-tree.txt`.
@@ -23,11 +25,11 @@ Private optimized release candidate (0.1.0), Apple Silicon only. The FilmCraft R
 **日本語:** ZIP を展開し、2 つのアプリを一緒に「アプリケーション」に移動します。ApertureCut を起動し、AI 連携が必要な場合のみ「この Mac の Codex」または「Codex + ChatGPT」を選びます。「プロジェクト操作」を選択したまま、素材フォルダを指定して保存してください。Codex には保存時に表示されるパスを使います。同じ Mac での利用にトンネルは不要です。設定を変更するには、エディタを終了して ApertureCut MCP Setup を開きます。アプリはアドホック署名で、公証はされていません。
 
 ## Build on your own Mac
-Requires Apple Silicon (`arm64`), macOS 27, Xcode with the matching SDK, Python 3, Git, and stable Rust (`1.99.1` pinned in CI; at least `1.95`). A Windows checkout cannot compile the Apple `AppKit` / `Security` portions or sign `.app` bundles.
+Requires Apple Silicon (`arm64`), macOS 26.0 or later, macOS SDK 26 or newer (including 26.5), Apple Command Line Tools with Swift and Clang or full Xcode, Python 3.9+, Git, and stable Rust (`1.99.1` pinned in CI; at least `1.95`). A Windows checkout cannot compile the Apple `AppKit` / `Security` portions or sign `.app` bundles.
 
 Transfer this project including `licenses`, `native`, `macos`, `scripts`, `patches`, and both lock manifests (`upstreams.lock.json`, `tunnel.lock.json`). You do not need to transfer `upstreams/` or Rust `target/`/`build/` caches; `scripts/build-macos.sh` fetches the pinned FilmCraft commit (`a6a4bf038ed7edd16008a8452502921fd211cfc6`) when absent and verifies the exact integrated tree (`patches/filmcraft-tree.txt`) with `--locked` builds.
 
-Before a paid run, use `bash scripts/build-macos.sh --swift-preflight` on an Apple Silicon Mac with Xcode 27.1. It checks the property lists, type-checks the shipping helper, test writer and launcher with the package flags, then builds and exercises the file-lock bridge in isolation. It does not fetch, package or start the editor.
+Before building, use `bash scripts/build-macos.sh --swift-preflight` on an Apple Silicon Mac with the selected macOS SDK. It checks the property lists, type-checks the shipping helper, test writer and launcher with the package flags, then builds and exercises the file-lock bridge in isolation. It does not fetch, package or start the editor.
 
 On Linux, `python3 scripts/check-swift-lease.py` with a C compiler and Swift 6 checks the lock protocol and parses the Apple sources offline. It cannot type-check AppKit, Security or Darwin. Only an Apple SDK run can clear that gate.
 
@@ -72,11 +74,11 @@ It builds a local archive `dist/ApertureCut-arm64.app.zip` containing a single `
 - For a partial guarded import, the MCP result sets `isError` and returns JSON with `partial`, `items`, `importedInputs`, and `failedInputs` (zero-based index and path). A batch marks that step failed, includes its result, and stops unless `stop_on_error: false` was explicit. Already imported clips remain. Optional ingest/transcription warnings alone do not fail a successful import. Inspect `premiere_receipt` and a fresh snapshot before retrying **only** missing inputs with a new operation ID.
 - Operation identities persist in `~/Library/Application Support/ApertureCut/operations.jsonl`; cached result bodies are bounded. Do not replay the full mutation after an uncertain outcome. The GUI-thread revision guard still applies.
 - Windows regression runs are local evidence, not an Apple Silicon release. The manual `ApertureCut ARM64 validation` workflow checks named regressions, Unix-only output and path fixtures, and localization. It re-extracts the ZIP into a path with spaces, verifies the two signatures there and runs the helper, launcher, relay and runtime checks from that copy. Its native setup tests use a separate temporary writer built with `APERTURE_CONFIG_TESTS`.
-- **Pending real Apple Silicon macOS 27 verification:**
+- **Pending real Apple Silicon macOS 26.0 and 26.5.1 verification:**
   - Actual `swiftc` compilation of `macos/ApertureConfig.swift` and `macos/ApertureSetupLauncher.swift`, `plutil -lint`, `aarch64-apple-darwin` release packaging and ad-hoc `codesign`, execution of `scripts/test-config-helper.py` against the compiled macOS binaries, live GUI bridge E2E with Codex, Media Engine hardware acceleration, native speech, and live OpenAI tunnel connectivity require a real Apple Silicon Mac.
 
 ## Validation and third-party materials
-- Use a clean checkout of the candidate commit, including `licenses/`. The workflow is manual only. A successful validation checks both macOS bundles, verifies required ZIP entries against staged files, then runs the pinned editor regressions before uploading the private `ApertureCut-arm64-release` artifact. Production executables use Swift `-O` and Cargo `--release` with opt-level 3, stripped debug information and no whole-workspace LTO. The workflow also checks offline relay initialization and tunnel supervision with synthetic configuration, not an actual remote session.
+- Use a clean checkout of the candidate commit, including `licenses/`. The workflow is manual only. A successful validation checks both macOS bundles, verifies required ZIP entries against staged files, then runs the pinned editor regressions before uploading the `ApertureCut-arm64-release` artifact. Production executables use Swift `-O` and Cargo `--release` with opt-level 3, stripped debug information and no whole-workspace LTO. The workflow also checks offline relay initialization and tunnel supervision with synthetic configuration, not an actual remote session.
 - Verify the downloaded inner ZIP against `SHA256SUMS.txt`. With the matching source checkout and Python 3, run `python3 scripts/verify-macos-archive.py --standalone dist/ApertureCut-arm64.app.zip`. This checks required entries, target architecture, bundled locks and runtime code hashes after ad-hoc signing; it does **not** replace verifying Apple signatures on a Mac.
 - The editor includes `Contents/Resources/Licenses/README.txt`, FilmCraft notices, the historical Palmier GPLv3 text and the pinned tunnel client's licence report, SBOM and companion manifest. The companion launcher also includes the FilmCraft icon notices.
 - This is a private optimized build, **not** a claim of distribution readiness. Review obligations for the modified planner and the combined application, including complete corresponding source, dependencies and additional fonts, before sharing. Ad-hoc signing is not Developer ID signing or notarization.

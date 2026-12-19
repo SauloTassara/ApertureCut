@@ -48,6 +48,9 @@ def check_dylib(command, name):
         raise ValueError(f"unexpected non-system library in {name}: {path!r}")
 
 
+TARGET_MAJOR = 26
+
+
 def arm_code(data, name, *, minimum=None):
     """Hash Mach-O __text: unlike a whole-file digest it survives ad-hoc bundle signing."""
     magic, cpu, _, kind, count, cmd_bytes, _, _ = struct.unpack_from("<8I", data)
@@ -65,9 +68,12 @@ def arm_code(data, name, *, minimum=None):
             check_dylib(data[offset:offset + size], name)
             linked = True
         if command == 0x32:  # LC_BUILD_VERSION
+            if size < 24 or mac_target is not None:
+                raise ValueError(f"invalid or duplicate LC_BUILD_VERSION in {name}")
             platform, minos = struct.unpack_from("<II", data, offset + 8)
-            if platform == 1:
-                mac_target = minos
+            if platform != 1 or not minos:
+                raise ValueError(f"invalid macOS build version in {name}")
+            mac_target = minos
         if command == 0x19:  # LC_SEGMENT_64
             sections, = struct.unpack_from("<I", data, offset + 64)
             if 72 + sections * 80 > size:
@@ -83,6 +89,8 @@ def arm_code(data, name, *, minimum=None):
         raise ValueError(f"no dynamic libraries in {name}")
     if len(code) != 1 or offset != 32 + cmd_bytes:
         raise ValueError(f"missing or ambiguous executable section in {name}")
+    if mac_target is None or mac_target > TARGET_MAJOR << 16:
+        raise ValueError(f"{name}: missing macOS target or requires newer than {TARGET_MAJOR}.0")
     if minimum is not None and mac_target != minimum << 16:
         raise ValueError(f"unexpected deployment target for {name}: {mac_target}")
     return code[0]

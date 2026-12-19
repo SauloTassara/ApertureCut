@@ -86,7 +86,7 @@ with tempfile.TemporaryDirectory(prefix="Aperture Lease ") as tmp:
                               ("ApertureConfig.swift", ["-D", "APERTURE_CONFIG_TESTS"]),
                               ("ApertureSetupLauncher.swift", [])):
             subprocess.run([swiftc, "-frontend", "-parse", "-swift-version", "5",
-                            "-target", "arm64-apple-macosx27.0", *flags, ROOT / "macos" / source],
+                            "-target", "arm64-apple-macosx26.0", *flags, ROOT / "macos" / source],
                            check=True)
         print("arm64 macOS Swift syntax passed; Apple SDK not checked.")
     swift = folder / "check.swift"
